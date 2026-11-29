@@ -20,7 +20,7 @@ import (
 func TestGatewayEnvelopeFixtures(t *testing.T) {
 	t.Parallel()
 
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "api", "testdata", "gateway-envelope-cases.json"))
+	data, err := os.ReadFile(filepath.Join("testdata", "gateway-envelope-cases.json"))
 	if err != nil {
 		t.Fatalf("read fixtures: %v", err)
 	}

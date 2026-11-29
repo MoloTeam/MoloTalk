@@ -19,7 +19,11 @@ function readFixture(name) {
 }
 
 const fixture = readFixture("gateway-server-event.b64");
-const envelopeFixtures = JSON.parse(readFixture("gateway-envelope-cases.json"));
+// gobco runs Go tests from a copy of the backend module, so the shared envelope fixture lives there.
+const envelopeFixtures = JSON.parse(fs.readFileSync(
+  new URL("../../../backend/internal/platform/rpc/testdata/gateway-envelope-cases.json", import.meta.url),
+  "utf8",
+));
 
 function sampleEvent() {
   return create(ServerEventSchema, {
