@@ -33,4 +33,4 @@
 
 Обычное развёртывание Auth. Прото, маршрутизация и схема данных подходят для новой реализации. Откат версии Auth возвращает прежнее поведение RPC без отката схемы или очистки данных.
 
-[Спецификация поведения](specs/auth-user-search/spec.md) · [HLD §4.3](../../../docs/hld/04-api.md#section-4-3) · [HLD §5.1–5.4](../../../docs/hld/05-testability.md)
+[Спецификация поведения](specs/auth-user-search/spec.md) · [HLD §4.3](../../../../docs/hld/04-api.md#section-4-3) · [HLD §5.1–5.4](../../../../docs/hld/05-testability.md)

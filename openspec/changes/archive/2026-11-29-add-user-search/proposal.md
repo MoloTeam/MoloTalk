@@ -25,4 +25,4 @@
 
 Изменение затрагивает прикладной модуль Auth, его Connect-обработчик, PostgreSQL-адаптер и сборку процесса. Используются существующие proto, сгенерированные контракты, таблица `users` и маршрут Caddy. Миграции, изменения конфигурации, Login из #10, пользовательский интерфейс, создание диалогов и приглашения в группы находятся вне области #12.
 
-[#12](https://github.com/MoloTeam/MoloTalk/issues/12) · [F_Group_3](../../../docs/fs/functional.md) · [HLD §4.3](../../../docs/hld/04-api.md#section-4-3)
+[#12](https://github.com/MoloTeam/MoloTalk/issues/12) · [F_Group_3](../../../../docs/fs/functional.md) · [HLD §4.3](../../../../docs/hld/04-api.md#section-4-3)
