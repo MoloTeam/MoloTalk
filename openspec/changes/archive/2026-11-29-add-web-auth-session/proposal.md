@@ -24,4 +24,4 @@
 
 Область изменений — веб-адаптер Auth, композиция приложения, состояние, формы, навигация и тесты. Используются действующие маршрут `/login` и ConnectRPC-контракты. Загрузка реальных диалогов относится к #32, жизненный цикл WebSocket — к #33, настройки профиля и выход со всех устройств — к отдельным экранам. Backend, proto, схема PostgreSQL и Caddy находятся вне области #13.
 
-[Issue #13](https://github.com/MoloTeam/MoloTalk/issues/13) · [FS](../../../docs/fs/functional.md) · [HLD §1.1](../../../docs/hld/01-interface.md#section-1-1) · [HLD §2.9](../../../docs/hld/02-architecture.md#section-2-9) · [HLD §4.3](../../../docs/hld/04-api.md#section-4-3)
+[Issue #13](https://github.com/MoloTeam/MoloTalk/issues/13) · [FS](../../../../docs/fs/functional.md) · [HLD §1.1](../../../../docs/hld/01-interface.md#section-1-1) · [HLD §2.9](../../../../docs/hld/02-architecture.md#section-2-9) · [HLD §4.3](../../../../docs/hld/04-api.md#section-4-3)
