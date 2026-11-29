@@ -28,6 +28,7 @@ func TestGatewayEnvelopeFixtures(t *testing.T) {
 		Name       string `json:"name"`
 		Hex        string `json:"hex"`
 		Payload    string `json:"payload"`
+		Event      string `json:"event"`
 		UnknownTag int    `json:"unknownTag"`
 		Valid      bool   `json:"valid"`
 		Malformed  bool   `json:"malformed"`
@@ -67,10 +68,21 @@ func TestGatewayEnvelopeFixtures(t *testing.T) {
 
 			unknown := message.GetUnknown()
 			if event := envelope.GetServerEvent(); event != nil {
-				if event.GetEvent() != nil || event.GetEventId() != "01ARZ3NDEKTSV4RRFFQ69G5FA1" || event.GetOccurredAt().GetSeconds() != 1795000000 {
-					t.Fatal("unknown event changed known metadata or became a known case")
+				reflected := event.ProtoReflect()
+				var eventCase string
+				if field := reflected.WhichOneof(reflected.Descriptor().Oneofs().ByName("event")); field != nil {
+					eventCase = field.JSONName()
 				}
-				unknown = event.ProtoReflect().GetUnknown()
+				if eventCase != fixture.Event {
+					t.Fatalf("event = %q, want %q", eventCase, fixture.Event)
+				}
+				if event.GetEventId() != "01ARZ3NDEKTSV4RRFFQ69G5FA1" || event.GetOccurredAt().GetSeconds() != 1795000000 {
+					t.Fatal("event metadata differs from the fixture")
+				}
+				if deleted := event.GetMessageDeleted(); deleted != nil && deleted.GetRevision() != 2 {
+					t.Fatalf("deleted message revision = %d, want 2", deleted.GetRevision())
+				}
+				unknown = reflected.GetUnknown()
 			}
 			if fixture.UnknownTag == 0 {
 				if len(unknown) != 0 {
@@ -86,20 +98,22 @@ func TestGatewayEnvelopeFixtures(t *testing.T) {
 				t.Fatalf("validation error = %v, want valid = %v", err, fixture.Valid)
 			}
 
-			// Construct the three short valid cases through the Go API.
+			// Build simple fixtures through the Go API. Round-trip frames with extensions.
 			messageToEncode := &envelope
-			switch fixture.Payload {
-			case "identify":
-				messageToEncode = &molotalkv1.GatewayEnvelope{
-					Payload: &molotalkv1.GatewayEnvelope_Identify{Identify: &molotalkv1.Identify{Token: "token"}},
-				}
-			case "heartbeat":
-				messageToEncode = &molotalkv1.GatewayEnvelope{
-					Payload: &molotalkv1.GatewayEnvelope_Heartbeat{Heartbeat: &molotalkv1.Heartbeat{}},
-				}
-			case "heartbeatAck":
-				messageToEncode = &molotalkv1.GatewayEnvelope{
-					Payload: &molotalkv1.GatewayEnvelope_HeartbeatAck{HeartbeatAck: &molotalkv1.HeartbeatAck{}},
+			if fixture.UnknownTag == 0 {
+				switch fixture.Payload {
+				case "identify":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_Identify{Identify: &molotalkv1.Identify{Token: "token"}},
+					}
+				case "heartbeat":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_Heartbeat{Heartbeat: &molotalkv1.Heartbeat{}},
+					}
+				case "heartbeatAck":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_HeartbeatAck{HeartbeatAck: &molotalkv1.HeartbeatAck{}},
+					}
 				}
 			}
 			encoded, err := proto.Marshal(messageToEncode)
@@ -146,7 +160,6 @@ func TestServerEventRequiresExactlyOneEvent(t *testing.T) {
 	if err := protovalidate.Validate(created); err != nil {
 		t.Fatalf("message created event is rejected: %v", err)
 	}
-
 }
 
 func TestReceiptUpdatedAcceptsExactlyOnePayload(t *testing.T) {

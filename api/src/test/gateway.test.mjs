@@ -53,19 +53,25 @@ test("TypeScript decodes and encodes the shared Go Gateway envelopes", async (t)
 
       const decoded = fromBinary(GatewayEnvelopeSchema, bytes);
       assert.equal(decoded.payload.case, fixture.payload || undefined);
-      if (fixture.valid) {
-        assert.deepEqual(decoded.payload, create(GatewayEnvelopeSchema, { payload: payloads[fixture.payload] }).payload);
+      const expectedPayload = payloads[fixture.payload];
+      if (expectedPayload) {
+        assert.deepEqual(decoded.payload, create(GatewayEnvelopeSchema, { payload: expectedPayload }).payload);
       }
 
       const event = decoded.payload.case === "serverEvent" ? decoded.payload.value : undefined;
       if (event) {
-        assert.equal(event.event.case, undefined);
+        assert.equal(event.event.case, fixture.event);
         assert.equal(event.eventId, "01ARZ3NDEKTSV4RRFFQ69G5FA1");
         assert.equal(event.occurredAt.seconds, 1795000000n);
+        if (event.event.case === "messageDeleted") {
+          assert.equal(event.event.value.revision, 2);
+        }
       }
       const unknown = (event ?? decoded).$unknown ?? [];
       assert.deepEqual(unknown.map((field) => field.no), fixture.unknownTag ? [fixture.unknownTag] : []);
-      const outbound = fixture.valid ? create(GatewayEnvelopeSchema, { payload: payloads[fixture.payload] }) : decoded;
+      const outbound = expectedPayload && !fixture.unknownTag
+        ? create(GatewayEnvelopeSchema, { payload: expectedPayload })
+        : decoded;
       assert.deepEqual(toBinary(GatewayEnvelopeSchema, outbound), bytes);
     });
   }
