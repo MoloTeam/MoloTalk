@@ -7,6 +7,7 @@ export interface ChatSummary {
 export interface Profile {
   id: string;
   displayName: string;
+  username?: string;
 }
 
 export type ConnectionStatus = "closed" | "connecting" | "open" | "ready";

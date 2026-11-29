@@ -16,23 +16,32 @@ const passwordMessages: Record<PasswordRule, string> = {
 
 type Mode = "login" | "register";
 
+const usernameFormat = "От 3 до 32 символов. Начните с латинской буквы. Далее допустимы латинские буквы, цифры и подчёркивание.";
+const emailFormat = "Введите корректный e-mail.";
+
 interface FormError {
-  field?: "identifier" | "password";
+  field?: "identifier" | "email" | "password";
   messages: string[];
 }
 
 function formError(error: unknown, mode: Mode): FormError {
   if (error instanceof AuthError) {
     switch (error.reason) {
-      case "identifier_taken":
-        return { field: "identifier", messages: ["Этот логин или e-mail уже занят."] };
+      case "username_taken":
+        return { field: "identifier", messages: ["Этот username уже занят."] };
+      case "email_taken":
+        return { field: "email", messages: ["Этот e-mail уже занят."] };
+      case "invalid_username":
+        return { field: "identifier", messages: [usernameFormat] };
+      case "invalid_email":
+        return { field: "email", messages: [emailFormat] };
       case "invalid_password":
         return { field: "password", messages: error.rules.map((rule) => passwordMessages[rule]) };
       case "login_limited":
         return { messages: ["Слишком много попыток входа. Попробуйте позже."] };
       case "invalid_input":
       case "unauthenticated":
-        return { messages: [mode === "login" ? "Неверный логин, e-mail или пароль." : "Проверьте данные регистрации."] };
+        return { messages: [mode === "login" ? "Неверный username, e-mail или пароль." : "Проверьте данные регистрации."] };
       case "session_unavailable":
         return { messages: ["Браузер не смог сохранить сеанс. Проверьте доступ к хранилищу и откройте защищённое подключение."] };
     }
@@ -45,12 +54,14 @@ export function LoginScreen() {
   const [mode, setMode] = useState<Mode>("login");
   const [identifier, setIdentifier] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<FormError | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false);
   const registering = mode === "register";
-  const filled = Boolean(identifier.trim() && password && (!registering || displayName.trim()));
+  const filled = Boolean(identifier.trim() && password
+    && (!registering || (displayName.trim() && email.trim())));
   const heading = registering ? "Регистрация" : "Вход";
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -59,6 +70,15 @@ export function LoginScreen() {
       return;
     }
     if (registering) {
+      if (!/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(identifier.trim())) {
+        setError({ field: "identifier", messages: [usernameFormat] });
+        return;
+      }
+      const address = email.trim();
+      if (address.length > 254 || !/^[!-?A-~]+@[!-?A-~]+$/.test(address)) {
+        setError({ field: "email", messages: [emailFormat] });
+        return;
+      }
       const rules = checkRegistrationPassword(password);
       if (rules.length > 0) {
         setError({ field: "password", messages: rules.map((rule) => passwordMessages[rule]) });
@@ -71,11 +91,12 @@ export function LoginScreen() {
     setError(null);
     try {
       if (registering) {
-        await actions.register({ identifier, password, displayName });
+        await actions.register({ identifier, password, displayName, email });
       } else {
         await actions.login({ identifier, password });
       }
       setPassword("");
+      setEmail("");
     } catch (error) {
       setError(formError(error, mode));
     } finally {
@@ -87,6 +108,8 @@ export function LoginScreen() {
   function switchMode() {
     setMode(registering ? "login" : "register");
     setDisplayName("");
+    setIdentifier("");
+    setEmail("");
     setPassword("");
     setError(null);
   }
@@ -94,7 +117,13 @@ export function LoginScreen() {
   return (
     <section className="screen auth-screen" aria-labelledby="auth-heading">
       <h1 id="auth-heading">{heading}</h1>
-      <form className="auth-form" aria-label={heading} aria-busy={submitting} onSubmit={(event) => void submit(event)}>
+      <form
+        className="auth-form"
+        aria-label={heading}
+        aria-busy={submitting}
+        noValidate
+        onSubmit={(event) => void submit(event)}
+      >
         {registering ? (
           <label>
             Отображаемое имя
@@ -109,7 +138,7 @@ export function LoginScreen() {
           </label>
         ) : null}
         <label>
-          Логин или e-mail
+          {registering ? "Username" : "Username или e-mail"}
           <input
             name="identifier"
             autoComplete="username"
@@ -119,10 +148,29 @@ export function LoginScreen() {
             disabled={submitting}
             value={identifier}
             aria-invalid={error?.field === "identifier"}
-            aria-describedby={error?.field === "identifier" ? "auth-error" : undefined}
+            aria-describedby={error?.field === "identifier" ? "auth-error" : registering ? "username-format" : undefined}
             onChange={(event) => { setIdentifier(event.target.value); setError(null); }}
           />
         </label>
+        {registering && error?.field !== "identifier" ? (
+          <small className="hint" id="username-format">{usernameFormat}</small>
+        ) : null}
+        {registering ? (
+          <label>
+            E-mail
+            <input
+              type="email"
+              name="email"
+              autoComplete="email"
+              required
+              disabled={submitting}
+              value={email}
+              aria-invalid={error?.field === "email"}
+              aria-describedby={error?.field === "email" ? "auth-error" : undefined}
+              onChange={(event) => { setEmail(event.target.value); setError(null); }}
+            />
+          </label>
+        ) : null}
         <label>
           Пароль
           <input

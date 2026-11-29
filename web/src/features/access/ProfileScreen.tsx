@@ -9,7 +9,7 @@ export function ProfileScreen() {
       <h1>Профиль</h1>
       {profile ? (
         <p>
-          Вы вошли как <strong>{profile.displayName}</strong> ({profile.id})
+          Вы вошли как <strong>{profile.displayName}</strong> ({profile.username ? `@${profile.username}` : profile.id})
         </p>
       ) : (
         <p className="hint">Профиль ещё не загружен.</p>

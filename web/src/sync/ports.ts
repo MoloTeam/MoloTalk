@@ -20,6 +20,7 @@ export interface Credentials {
 
 export interface Registration extends Credentials {
   displayName: string;
+  email: string;
 }
 
 export interface SessionTokens {

@@ -25,7 +25,7 @@ describe("connectApi", () => {
     const transport = createRouterTransport(({ service }) => {
       service(AuthService, {
         register(req, { requestHeader }) {
-          expect(req).toMatchObject({ identifier: "alice@example.test", displayName: "Alice", password: "App#123" });
+          expect(req).toMatchObject({ identifier: "alice", email: "alice@example.test", displayName: "Alice", password: "App#123" });
           expect(requestHeader.has("authorization")).toBe(false);
           calls.push("register");
           return { tokens: wireTokens };
@@ -39,7 +39,7 @@ describe("connectApi", () => {
         getMe(_req, { requestHeader }) {
           expect(requestHeader.get("authorization")).toBe("Bearer test-access");
           calls.push("getMe");
-          return { user: { id: userId, displayName: "Alice" } };
+          return { user: { id: userId, displayName: "Alice", username: "alice" } };
         },
         refreshToken(req, { requestHeader }) {
           expect(req.refreshToken).toBe("test-refresh");
@@ -58,17 +58,21 @@ describe("connectApi", () => {
 
     const api = createConnectApi({ transport });
 
-    await expect(api.register({ identifier: " Alice@Example.TEST ", displayName: "Alice", password: "App#123" }))
+    await expect(api.register({ identifier: " Alice ", email: " Alice@Example.TEST ", displayName: "Alice", password: "App#123" }))
       .resolves.toEqual(tokens);
     await expect(api.login({ identifier: " Alice ", password: "App#123" })).resolves.toEqual(tokens);
-    await expect(api.getMe(tokens.accessToken)).resolves.toEqual({ id: userId, displayName: "Alice" });
+    await expect(api.getMe(tokens.accessToken)).resolves.toEqual({ id: userId, displayName: "Alice", username: "alice" });
     await expect(api.refreshToken(tokens.refreshToken)).resolves.toEqual(tokens);
     await expect(api.logout(tokens.accessToken)).resolves.toBeUndefined();
     expect(calls).toEqual(["register", "login", "getMe", "refreshToken", "logout"]);
   });
 
   it.each([
-    { code: Code.AlreadyExists, reason: "identifier_taken", rules: [], message: "arbitrary secret" },
+    { code: Code.AlreadyExists, reason: "username_taken", rules: [], message: "username already exists" },
+    { code: Code.AlreadyExists, reason: "email_taken", rules: [], message: "email already exists" },
+    { code: Code.AlreadyExists, reason: "unavailable", rules: [], message: "arbitrary secret" },
+    { code: Code.InvalidArgument, reason: "invalid_username", rules: [], message: "username: invalid format" },
+    { code: Code.InvalidArgument, reason: "invalid_email", rules: [], message: "email: invalid format" },
     { code: Code.Unauthenticated, reason: "unauthenticated", rules: [], message: "arbitrary secret" },
     { code: Code.ResourceExhausted, reason: "login_limited", rules: [], message: "arbitrary secret" },
     { code: Code.Unavailable, reason: "unavailable", rules: [], message: "arbitrary secret" },
@@ -90,7 +94,7 @@ describe("connectApi", () => {
 
     const api = createConnectApi({ transport });
 
-    await expect(api.register({ identifier: "alice", displayName: "Alice", password: "App#123" }))
+    await expect(api.register({ identifier: "alice", email: "alice@example.test", displayName: "Alice", password: "App#123" }))
       .rejects.toMatchObject({ message: reason, reason, rules });
   });
 

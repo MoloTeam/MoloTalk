@@ -19,12 +19,24 @@ function mapAuthError(error: unknown): AuthError {
   const { code, rawMessage } = ConnectError.from(error);
   switch (code) {
     case Code.AlreadyExists:
-      return new AuthError("identifier_taken");
+      if (rawMessage === "username already exists") {
+        return new AuthError("username_taken");
+      }
+      if (rawMessage === "email already exists") {
+        return new AuthError("email_taken");
+      }
+      return new AuthError("unavailable");
     case Code.Unauthenticated:
       return new AuthError("unauthenticated");
     case Code.ResourceExhausted:
       return new AuthError("login_limited");
     case Code.InvalidArgument: {
+      if (rawMessage === "username: invalid format") {
+        return new AuthError("invalid_username");
+      }
+      if (rawMessage === "email: invalid format") {
+        return new AuthError("invalid_email");
+      }
       const prefix = "password policy: ";
       if (rawMessage.startsWith(prefix)) {
         const violations = rawMessage.slice(prefix.length).split("; ");
@@ -82,7 +94,7 @@ export function createConnectApi(options: ConnectApiOptions = {}): ApiPort {
   return {
     async register(input) {
       const response = await authRequest(() => client.register(
-        { ...credentials(input), displayName: input.displayName },
+        { ...credentials(input), displayName: input.displayName, email: input.email.trim().toLowerCase() },
         { timeoutMs },
       ));
       return readTokens(response.tokens);
@@ -97,7 +109,7 @@ export function createConnectApi(options: ConnectApiOptions = {}): ApiPort {
       if (!user) {
         throw new AuthError("unavailable");
       }
-      return { id: user.id, displayName: user.displayName };
+      return { id: user.id, displayName: user.displayName, username: user.username };
     },
     async refreshToken(refreshToken) {
       const response = await authRequest(() => client.refreshToken({ refreshToken }, { timeoutMs }));

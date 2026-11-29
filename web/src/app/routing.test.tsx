@@ -103,7 +103,7 @@ describe("auth forms", () => {
     expect(submit.disabled).toBe(true);
     fireEvent.submit(form);
     expect(login).not.toHaveBeenCalled();
-    enter("Логин или e-mail", "alice");
+    enter("Username или e-mail", "alice");
     enter("Пароль", "App#123");
     expect(submit.disabled).toBe(false);
     fireEvent.submit(form);
@@ -114,27 +114,37 @@ describe("auth forms", () => {
     expect(screen.getByLabelText("Current path").textContent).toBe("/chats");
   });
 
-  it("requires a display name and links the occupied identifier error to its field", async () => {
-    const register = vi.fn(async () => testTokens).mockRejectedValueOnce(new AuthError("identifier_taken"));
+  it("requires all four registration fields and links conflict errors to the right inputs", async () => {
+    const register = vi.fn(async () => testTokens)
+      .mockRejectedValueOnce(new AuthError("username_taken"))
+      .mockRejectedValueOnce(new AuthError("email_taken"));
     renderAt("/login", { api: authApi({ register }) });
     fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
-    enter("Логин или e-mail", "alice@example.test");
+    enter("Username", "alice");
     enter("Пароль", "App#123");
 
     const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Зарегистрироваться" });
     expect(submit.disabled).toBe(true);
     enter("Отображаемое имя", "Alice");
+    expect(submit.disabled).toBe(true);
+    enter("E-mail", "alice@example.test");
     fireEvent.click(submit);
 
     const error = await screen.findByRole("alert");
-    expect(error.textContent).toBe("Этот логин или e-mail уже занят.");
-    expect(screen.getByLabelText("Логин или e-mail").getAttribute("aria-describedby")).toBe(error.id);
+    expect(error.textContent).toBe("Этот username уже занят.");
+    expect(screen.getByLabelText("Username").getAttribute("aria-describedby")).toBe(error.id);
     expect(screen.getByLabelText("Current path").textContent).toBe("/login");
-    enter("Логин или e-mail", "new@example.test");
+    enter("Username", "new_alice");
+    fireEvent.click(submit);
+    const emailError = await screen.findByRole("alert");
+    expect(emailError.textContent).toBe("Этот e-mail уже занят.");
+    expect(screen.getByLabelText("E-mail").getAttribute("aria-describedby")).toBe(emailError.id);
+    expect(screen.getByLabelText("Current path").textContent).toBe("/login");
+    enter("E-mail", "new@example.test");
     fireEvent.click(submit);
     await vi.waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe("/chats"));
     expect(register).toHaveBeenLastCalledWith({
-      identifier: "new@example.test", displayName: "Alice", password: "App#123",
+      identifier: "new_alice", email: "new@example.test", displayName: "Alice", password: "App#123",
     });
   });
 
@@ -147,7 +157,8 @@ describe("auth forms", () => {
     const register = vi.fn(async () => testTokens);
     renderAt("/login", { api: authApi({ register }) });
     fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
-    enter("Логин или e-mail", "alice");
+    enter("Username", "alice");
+    enter("E-mail", "alice@example.test");
     enter("Отображаемое имя", "Alice");
     enter("Пароль", password);
     fireEvent.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
@@ -160,18 +171,58 @@ describe("auth forms", () => {
   });
 
   it.each([
-    ["unauthenticated", "Неверный логин, e-mail или пароль."],
+    ["unauthenticated", "Неверный username, e-mail или пароль."],
     ["login_limited", "Слишком много попыток входа. Попробуйте позже."],
     ["unavailable", "Сервис авторизации временно недоступен. Попробуйте ещё раз."],
   ] as const)("shows safe feedback for %s without signing in", async (reason, message) => {
     const login = vi.fn(async () => { throw new AuthError(reason); });
     const app = renderAt("/login", { api: authApi({ login }) });
-    enter("Логин или e-mail", "alice");
+    enter("Username или e-mail", "alice");
     enter("Пароль", "old-pw");
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(login).toHaveBeenCalledTimes(1);
     expect(app.store.getState().session).toBe("anonymous");
+  });
+
+  it.each([
+    ["Username", "ab", /От 3 до 32/],
+    ["Username", "a".repeat(33), /От 3 до 32/],
+    ["Username", "a-lice", /подчёркивание/],
+    ["E-mail", "invalid", /корректный e-mail/],
+  ] as const)("validates the registration field %s", (field, input, message) => {
+    const register = vi.fn(async () => testTokens);
+    renderAt("/login", { api: authApi({ register }) });
+    fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+    enter("Username", "alice");
+    enter("E-mail", "alice@example.test");
+    enter("Отображаемое имя", "Alice");
+    enter("Пароль", "App#123");
+    enter(field, input);
+    fireEvent.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
+
+    const error = screen.getByRole("alert");
+    expect(error.textContent).toMatch(message);
+    expect(screen.getByLabelText(field).getAttribute("aria-describedby")).toBe(error.id);
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it("uses the same login field for email and shows the public username in the profile", async () => {
+    const login = vi.fn(async () => testTokens);
+    const storage = sharedSession();
+    renderAt("/login", {
+      api: authApi({ login, getMe: async () => ({ ...testProfile, username: "alice" }) }),
+      session: storage.tab(),
+    });
+    enter("Username или e-mail", "alice@example.test");
+    enter("Пароль", "App#123");
+    fireEvent.click(screen.getByRole("button", { name: "Войти" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Профиль" }));
+
+    expect(screen.getByText(/@alice/)).toBeDefined();
+    expect(screen.queryByText(/alice@example\.test/)).toBeNull();
+    expect(JSON.stringify(storage.read())).not.toContain("alice@example.test");
+    expect(login).toHaveBeenCalledExactlyOnceWith({ identifier: "alice@example.test", password: "App#123" });
   });
 });

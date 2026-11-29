@@ -1,7 +1,10 @@
 import type { PasswordRule } from "./passwordPolicy";
 
 export type AuthErrorReason =
-  | "identifier_taken"
+  | "username_taken"
+  | "email_taken"
+  | "invalid_username"
+  | "invalid_email"
   | "invalid_input"
   | "invalid_password"
   | "login_limited"
