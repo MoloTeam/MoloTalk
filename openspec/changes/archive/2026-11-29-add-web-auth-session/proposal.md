@@ -29,4 +29,4 @@
 
 В область #13 входят web, Auth, PostgreSQL, публичные proto и артефакты генерации, FS и HLD. Миграция применяется к схеме с пустой таблицей пользователей. Используются существующие маршруты Caddy и RPC. Подтверждение e-mail письмом, изменение username или e-mail, каталог диалогов (#32), аутентификация WebSocket (#33) и выход со всех устройств имеют отдельный объём работ.
 
-[Issue #13](https://github.com/MoloTeam/MoloTalk/issues/13) · [FS](../../../docs/fs/functional.md) · [HLD §1.1](../../../docs/hld/01-interface.md#section-1-1) · [HLD §2.9](../../../docs/hld/02-architecture.md#section-2-9) · [HLD §4.3](../../../docs/hld/04-api.md#section-4-3)
+[Issue #13](https://github.com/MoloTeam/MoloTalk/issues/13) · [FS](../../../../docs/fs/functional.md) · [HLD §1.1](../../../../docs/hld/01-interface.md#section-1-1) · [HLD §2.9](../../../../docs/hld/02-architecture.md#section-2-9) · [HLD §4.3](../../../../docs/hld/04-api.md#section-4-3)

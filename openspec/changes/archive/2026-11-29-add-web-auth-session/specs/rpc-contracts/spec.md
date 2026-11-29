@@ -4,12 +4,12 @@
 
 ### Requirement: Декларативные форматные ограничения
 
-Ограничения SHALL задаваться в proto через buf.validate и исполняться protovalidate. Поле `RegisterRequest.identifier` SHALL принимать канонический username по маске `^[a-z][a-z0-9_]{2,31}$`, `LoginRequest.identifier` SHALL иметь длину 1–254 и нижний регистр. Граница e-mail в proto SHALL составлять 254 символа, адрес и его обязательность проверяются Auth. Display_name — 1–64, название группы — 1–100, пароль — 6–64, текст — до 4096 Unicode-символов. Id SHALL соответствовать `^[0-7][0-9A-HJKMNP-TV-Z]{25}$`. Состав пароля SHALL оставаться доменным правилом Auth.
+Proto SHALL задавать ограничения через buf.validate. `RegisterRequest.identifier` SHALL соответствовать `^[a-z][a-z0-9_]{2,31}$`. `LoginRequest.identifier` — 1–254 символа в нижнем регистре. В proto e-mail ограничен 254 символами. Auth SHALL проверять наличие и формат e-mail и состав пароля. Display_name — 1–64, название группы — 1–100, пароль — 6–64, текст — до 4096 Unicode-символов. Id SHALL соответствовать `^[0-7][0-9A-HJKMNP-TV-Z]{25}$`.
 
 #### Scenario: Границы текста и длины полей
 
 - **GIVEN** тексты из 4096/4097 символов вне BMP, поля displayName длиной 0/1/64/65, group name 0/1/100/101, password 5/6/64/65, username 2/3/32/33 и Login.identifier 0/1/254/255
-- **WHEN** выполняется protovalidate
+- **WHEN** ограничения proto проверяются через protovalidate
 - **THEN** граничные значения внутри указанных диапазонов допустимы, остальные отвергаются с путём поля, а длина Unicode не считается по числу UTF-16 code units
 
 #### Scenario: Регистр identifier и формат Id
