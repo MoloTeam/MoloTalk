@@ -20,11 +20,18 @@
 
 ## 4. Документация и закрытие
 
-- [ ] 4.1 Обновить `api/README.md`, `comparison.md`, `docs/ci.md`: обёртка, форма публикации, итог сверки скаляров и nullable, снятие отклонения F06.
-- [ ] 4.2 Прогнать доступные локально проверки (Node-тесты, `git diff --check`, JSON-валидность golden) и зафиксировать результат. Go, `buf generate` и OpenSpec CLI в среде отсутствуют: подтверждает CI.
-- [ ] 4.3 Подготовить описание PR по шаблону с `Closes #<номер карточки>`.
+- [x] 4.1 Обновить `api/README.md`, `comparison.md`, `docs/ci.md`: обёртка, форма публикации, итог сверки скаляров и nullable, снятие отклонения F06.
+- [x] 4.2 Прогнать доступные локально проверки (Node-тесты, `git diff --check`, JSON-валидность golden) и зафиксировать результат. Go, `buf generate` и OpenSpec CLI в среде отсутствуют: подтверждает CI.
+- [x] 4.3 Подготовить описание PR по шаблону с `Closes #<номер карточки>`.
 
 ## Workflow follow-up
 
 - После одобрения команды и зелёного CI синхронизировать спецификации, архивировать change (выполняет человек) и убедиться, что архив в том же PR.
 - Закрыть вопрос Q3 у владельца: потребители OpenAPI, публикация `required` для скаляров и `internal.json`.
+
+## Результаты проверки
+
+- Node (локально, v22): `openapi-ulid.test.mjs` и `openapi-semantics.test.mjs` — 22 теста, все прошли. Мутации golden (удалён `pattern`, `maxLength` 4095) обнаруживаются тестами.
+- Обёртка сверена независимым разбором `CodeGeneratorResponse` на Python protobuf: служебные поля и не-JSON файлы побайтно прежние, добавлено ровно 62 строки `pattern`.
+- Golden: diff к прежнему — только 62 добавленные строки `pattern`; `internal.json`, proto, `backend/gen`, `api/src/gen`, SQL не менялись.
+- Не выполнено в среде автора (нет Go, `buf`, сети, npm-пакетов): `buf generate`, `go build/vet/test`, `openspec validate --strict`, `openapi-ts-client.test.mjs`, `contract.test.mjs`. Подтверждает CI (`Go`, `API`).
