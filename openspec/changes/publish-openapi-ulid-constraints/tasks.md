@@ -14,9 +14,9 @@
 
 ## 3. Тесты семантики
 
-- [ ] 3.1 Сверить proto и golden сканером `.proto`: ULID (обязательный, `optional`, `repeated`), `maxLength` 4096, `min/max` строк, границы и `format` int32, `minItems/maxItems`, nullable, `required`.
-- [ ] 3.2 Добавить таблицу образцов `openapi-samples.json` и Go-тест protovalidate. Проверить invalid ULID, 4096/4097, границы int32, `limit`, `attachmentIds` 5/6, пустой массив, отсутствие `optional`.
-- [ ] 3.3 Добавить Node-тест вычислителя схемы на тех же образцах, включая явные расхождения схемы и runtime. Проверить сохранение Bearer, `security: []`, 29 путей и отсутствие внутренних методов.
+- [x] 3.1 Сверить proto и golden сканером `.proto`: ULID (обязательный, `optional`, `repeated`), `maxLength` 4096, `min/max` строк, границы и `format` int32, `minItems/maxItems`, nullable, `required`.
+- [x] 3.2 Добавить таблицу образцов `openapi-samples.json` и Go-тест protovalidate. Проверить invalid ULID, 4096/4097, границы int32, `limit`, `attachmentIds` 5/6, пустой массив, отсутствие `optional`.
+- [x] 3.3 Добавить Node-тест вычислителя схемы на тех же образцах, включая явные расхождения схемы и runtime. Проверить сохранение Bearer, `security: []`, 29 путей и отсутствие внутренних методов.
 
 ## 4. Документация и закрытие
 
