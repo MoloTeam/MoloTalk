@@ -3,8 +3,10 @@
 package postgres_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -17,6 +19,54 @@ type chatAccess func(string, string, string) bool
 
 func (check chatAccess) AllowsAttachment(_ context.Context, user, channel, attachment string) (bool, error) {
 	return check(user, channel, attachment), nil
+}
+
+func TestMessageUploadChecksDeclaredAndActualSizeAtLimit(t *testing.T) {
+	ctx := t.Context()
+	pool, clk := avatarDatabase(t)
+	store := postgres.New(pool)
+	blob := &objects{data: make(map[string][]byte)}
+	module := media.New(media.Deps{
+		Attachments: store, MessageFiles: store, Objects: blob, Clock: clk, IDs: idgen.NewSystem(clk),
+	})
+	const mime = "application/pdf"
+	prepare := func(size int) media.Attachment {
+		t.Helper()
+		ticket, err := module.Prepare(ctx, owner, media.MessagePurpose, "document.pdf", mime, size)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attachment, err := module.Get(ctx, owner, ticket.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return attachment
+	}
+	if _, err := module.Prepare(ctx, owner, media.MessagePurpose, "document.pdf", mime, media.MaxMessageBytes+1); !errors.Is(err, media.ErrInvalid) {
+		t.Fatalf("declared excess: %v", err)
+	}
+	boundary := prepare(media.MaxMessageBytes)
+	const header = "%PDF-1.4\n%"
+	const xrefOffset = media.MaxMessageBytes - 90
+	tail := fmt.Sprintf("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 1 >>\nstartxref\n%d\n%%%%EOF\n", xrefOffset)
+	data := bytes.Repeat([]byte{' '}, media.MaxMessageBytes)
+	copy(data, header)
+	data[xrefOffset-1] = '\n'
+	copy(data[xrefOffset:], tail)
+	blob.data[boundary.TempKey] = data
+	ready, err := module.Complete(ctx, owner, boundary.ID)
+	if err != nil || ready.Status != media.Ready || ready.Size != media.MaxMessageBytes || ready.ThumbnailKey != "" {
+		t.Fatalf("exact limit rejected or given image metadata: %+v, %v", ready, err)
+	}
+	overflow := prepare(media.MaxMessageBytes)
+	blob.data[overflow.TempKey] = append(data, ' ')
+	if _, err := module.Complete(ctx, owner, overflow.ID); !errors.Is(err, media.ErrInvalid) {
+		t.Fatalf("actual excess: %v", err)
+	}
+	rejected, err := module.Get(ctx, owner, overflow.ID)
+	if err != nil || rejected.Status != media.Rejected || len(blob.data[overflow.TempKey]) != 0 {
+		t.Fatalf("rejected file was not cleaned: %+v, %v", rejected, err)
+	}
 }
 
 func TestMessageReservationsProtectObjectsAndFenceCompetingCommands(t *testing.T) {

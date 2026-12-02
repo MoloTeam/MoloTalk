@@ -100,6 +100,26 @@ describe("message files", () => {
     expect(store.getState().history.items[0]).toMatchObject({ revision: 3, deleted: true, attachmentsLinked: false });
     expect(store.getState().history.items[0].attachments).toBeUndefined();
   });
+
+  it("discards asynchronous upload completion from an old session", async () => {
+    const pending = deferred<Awaited<ReturnType<MessageFileApi["prepare"]>>>();
+    const prepare = vi.fn<MessageFileApi["prepare"]>().mockImplementation(() => pending.promise);
+    const put = vi.fn<MessageFileApi["put"]>();
+    const { actions, store } = setup({}, {
+      prepare, put, complete: async () => undefined, thumbnail: async () => new Blob(), download: async () => new Blob(),
+    });
+    actions.open("chat");
+    actions.addFiles("chat", [new File(["sample"], "image.png")]);
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+    actions.reset();
+    actions.open("chat");
+    actions.draft("chat", "new session");
+    pending.resolve({ id: "old", url: "https://file.example.test", expiresAt: 50, contentType: "image/png" });
+    await pending.promise;
+    expect(put).not.toHaveBeenCalled();
+    expect(store.getState().drafts.chat.text).toBe("new session");
+    expect(store.getState().drafts.chat.files).toBeUndefined();
+  });
 });
 
 describe("text history", () => {
