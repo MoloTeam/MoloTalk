@@ -3,13 +3,14 @@ package bootstrap
 
 import (
 	"context"
-
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/clock"
@@ -18,6 +19,7 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 )
 
 const shutdownTimeout = 5 * time.Second
@@ -69,6 +71,19 @@ func Run(ctx context.Context, options Options) (runErr error) {
 	if err != nil {
 		return err
 	}
+	getenv := options.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	metricsAddr := getenv("METRICS_ADDR")
+	if metricsAddr != "" {
+		host, port, err := net.SplitHostPort(metricsAddr)
+		number, portErr := strconv.Atoi(port)
+		ip := net.ParseIP(host)
+		if err != nil || portErr != nil || number < 1 || number > 65535 || ip == nil || !ip.IsLoopback() {
+			return errors.New("bootstrap: METRICS_ADDR must use a loopback IP and a nonzero TCP port")
+		}
+	}
 	var internalServer *http.Server
 	if options.Internal != nil {
 		internalServer, err = options.Internal.Server.NewHTTPServer(options.Internal.Settings)
@@ -78,6 +93,8 @@ func Run(ctx context.Context, options Options) (runErr error) {
 	}
 
 	runtimeCtx, cancel := context.WithCancel(ctx)
+	registry := metrics.NewRegistry()
+	runtimeCtx = metrics.WithRegistry(runtimeCtx, registry)
 	var app Application
 	var started bool
 	defer func() {
@@ -123,13 +140,15 @@ func Run(ctx context.Context, options Options) (runErr error) {
 	if options.Hosted != nil {
 		checks = slices.Concat(options.Hosted.Readiness(), checks)
 	}
-	handler, err := httpserver.New(httpserver.Options{
+	httpRoutes := httpserver.New(httpserver.Options{
 		Service: cfg.Service,
 		Checks:  checks,
 		Timeout: cfg.ReadinessTimeout,
 		IDs:     ids,
 		Logger:  logging.New(out, cfg.Service),
-	}).HandlerWithRoutes(app.Register)
+		Metrics: registry,
+	})
+	handler, err := httpRoutes.HandlerWithRoutes(app.Register)
 	if err != nil {
 		return &lifecycleError{"register application routes", err}
 	}
@@ -144,6 +163,11 @@ func Run(ctx context.Context, options Options) (runErr error) {
 		}
 		return fmt.Errorf("listen on %s: %w", cfg.Addr(), err)
 	}
+	defer func() {
+		if !started {
+			_ = listener.Close()
+		}
+	}()
 	server := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
@@ -158,13 +182,31 @@ func Run(ctx context.Context, options Options) (runErr error) {
 			if internalListener != nil {
 				_ = internalListener.Close()
 			}
-			_ = listener.Close()
 			return fmt.Errorf("listen on internal %s: %w", internalServer.Addr, err)
 		}
 		internalServer.BaseContext = func(net.Listener) context.Context { return runtimeCtx }
 		servers = append(servers, internalServer)
+		defer func() {
+			if !started {
+				_ = internalListener.Close()
+			}
+		}()
 	}
 
+	var metricsServer *http.Server
+	var metricsListener net.Listener
+	if metricsAddr != "" {
+		metricsListener, err = listen("tcp", metricsAddr)
+		if err != nil {
+			if metricsListener != nil {
+				_ = metricsListener.Close()
+			}
+			return &lifecycleError{"listen for metrics", err}
+		}
+		metricsServer = &http.Server{Handler: httpRoutes.MetricsHandler(), ReadHeaderTimeout: time.Second,
+			BaseContext: func(net.Listener) context.Context { return runtimeCtx }}
+		servers = append(servers, metricsServer)
+	}
 	started = true
 	serveErrors := make(chan error, len(servers))
 	go func() {
@@ -174,6 +216,9 @@ func Run(ctx context.Context, options Options) (runErr error) {
 		go func() {
 			serveErrors <- internalServer.ServeTLS(internalListener, "", "")
 		}()
+	}
+	if metricsServer != nil {
+		go func() { serveErrors <- metricsServer.Serve(metricsListener) }()
 	}
 
 	var serveErr error

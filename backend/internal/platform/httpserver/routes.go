@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	healthPath = "/healthz"
-	readyPath  = "/readyz"
+	healthPath  = "/healthz"
+	readyPath   = "/readyz"
+	metricsPath = "/metrics"
 )
 
 // Routes регистрирует прикладные маршруты и сохраняет первую ошибку регистрации.
@@ -37,7 +38,7 @@ func (r *Routes) Handle(pattern string, handler http.Handler) {
 	}
 	host, suffix, _ := strings.Cut(rest, "/")
 	path, _ := url.PathUnescape("/" + suffix)
-	for _, reserved := range [...]string{healthPath, readyPath} {
+	for _, reserved := range [...]string{healthPath, readyPath, metricsPath} {
 		if path == reserved || r.shadows(pattern, host, reserved) {
 			r.err = errors.New("httpserver: reserved route " + reserved)
 			return

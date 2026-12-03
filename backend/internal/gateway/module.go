@@ -74,6 +74,7 @@ type CloseError int
 func (e CloseError) Error() string { return "gateway connection closed" }
 
 type Event struct {
+	Observation    context.Context
 	ChatID         string
 	RecipientID    string
 	FormerMemberID string
@@ -83,7 +84,14 @@ type Event struct {
 	subjectChats   []string
 }
 
+type Observer interface {
+	Event(context.Context, string, string, time.Duration)
+	Connections(float64)
+	Queue(int, int)
+}
+
 type Deps struct {
+	Observer Observer
 	Verify   func(string) (Session, error)
 	Auth     AuthClient
 	Chats    ChatAccessClient
@@ -142,6 +150,7 @@ type authorization struct {
 }
 
 type queued struct {
+	since time.Time
 	owner *authorization
 	frame Outbound
 	event *Event
@@ -174,6 +183,10 @@ func (m *Module) Serve(ctx context.Context, socket Socket) {
 	m.peers[p] = struct{}{}
 	m.mu.Unlock()
 	defer m.active.Done()
+	if observer := m.deps.Observer; observer != nil {
+		observer.Connections(1)
+		defer observer.Connections(-1)
+	}
 	defer func() {
 		cancel(nil)
 		m.mu.Lock()
@@ -353,11 +366,28 @@ func (p *peer) sharesSubjectChat(ctx context.Context, event *Event, recipientID 
 }
 
 func (p *peer) offer(item queued) {
+	item.since = p.module.deps.Clock.Now()
 	select {
 	case p.queue <- item:
+		if observer := p.module.deps.Observer; observer != nil {
+			observer.Queue(len(p.queue), cap(p.queue))
+		}
+		p.observe(item, "fanout", "ok")
 	default:
+		p.observe(item, "fanout", "full")
 		p.cancel(CloseError(CloseRetry))
 	}
+}
+
+func (p *peer) observe(item queued, step, outcome string) {
+	if item.event == nil || p.module.deps.Observer == nil {
+		return
+	}
+	ctx := item.event.Observation
+	if ctx == nil {
+		ctx = p.ctx
+	}
+	p.module.deps.Observer.Event(ctx, step, outcome, p.module.deps.Clock.Now().Sub(item.since))
 }
 
 func (p *peer) write() {
@@ -367,10 +397,12 @@ func (p *peer) write() {
 			return
 		case item := <-p.queue:
 			if item.owner.ctx.Err() != nil || !p.module.deps.Clock.Now().Before(item.owner.session.ExpiresAt) {
+				p.observe(item, "ws_delivery", "stale")
 				continue
 			}
 			if item.event != nil {
 				if !p.allowed(item.owner, item.event) {
+					p.observe(item, "ws_delivery", "denied")
 					continue
 				}
 				item.frame.Event = item.event.Payload
@@ -378,6 +410,11 @@ func (p *peer) write() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(item.owner.ctx), p.module.limits.WriteDeadline)
 			err := p.socket.Write(ctx, item.frame)
 			cancel()
+			if err == nil {
+				p.observe(item, "ws_delivery", "ok")
+			} else {
+				p.observe(item, "ws_delivery", "error")
+			}
 			if err != nil && item.owner.ctx.Err() == nil {
 				p.cancel(CloseError(CloseRetry))
 				return

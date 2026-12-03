@@ -22,6 +22,8 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/config"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/httpserver"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 )
 
 func main() {
@@ -35,7 +37,7 @@ func main() {
 	}
 }
 
-func configure(_ context.Context) (bootstrap.Application, error) {
+func configure(ctx context.Context) (bootstrap.Application, error) {
 	value := os.Getenv("GATEWAY_LIVE_ENABLED")
 	if value == "" {
 		return bootstrap.Application{}, nil
@@ -85,7 +87,9 @@ func configure(_ context.Context) (bootstrap.Application, error) {
 		}
 		presenceClient = transport.Presence{Client: internalconnect.NewPresenceInternalServiceClient(client)}
 	}
+	steps := metrics.NewSteps(ctx, logging.New(os.Stdout, config.Gateway.Name))
 	module := gateway.New(gateway.Deps{
+		Observer: steps,
 		Presence: presenceClient,
 		Verify: func(raw string) (gateway.Session, error) {
 			claims, err := verify(raw)
@@ -95,7 +99,7 @@ func configure(_ context.Context) (bootstrap.Application, error) {
 		Chats: transport.Chats{Client: internalconnect.NewChatInternalServiceClient(chat)},
 		Clock: clk,
 	}, gateway.DefaultLimits())
-	broker, err := transport.OpenBroker(os.Getenv("GATEWAY_NATS_URL"), module.Publish)
+	broker, err := transport.OpenObservedBroker(os.Getenv("GATEWAY_NATS_URL"), module.Publish, steps.Event)
 	if err != nil {
 		return bootstrap.Application{}, err
 	}

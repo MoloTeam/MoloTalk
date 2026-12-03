@@ -27,6 +27,7 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/rpc"
 )
 
@@ -79,6 +80,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		return bootstrap.Application{}, errors.New("chat: invalid database configuration")
 	}
 	store := postgres.New(pool)
+	steps := metrics.NewSteps(ctx, logging.New(os.Stdout, config.Chat.Name))
 	var publisher *chatrpc.Publisher
 	var events chat.MessageEvents
 	var receiptEvents chat.ReceiptEvents
@@ -90,10 +92,12 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			return bootstrap.Application{}, err
 		}
 		events = publisher
+		publisher.Observe = steps.Event
 		receiptEvents = publisher
 		groupEvents = publisher
 	}
 	module := chat.New(chat.Deps{
+		Observe: steps.Event,
 		Dialogs: store, Texts: store, Events: events, Access: store, CursorKey: cursorKey,
 		Clock: clk, IDs: idgen.NewSystem(clk), Receipts: store, ReceiptEvents: receiptEvents,
 		Groups: store, UnitOfWork: store, Chooser: chooser.Random{}, GroupEvents: groupEvents,

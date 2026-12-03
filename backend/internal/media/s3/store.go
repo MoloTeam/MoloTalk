@@ -73,6 +73,8 @@ func (s *Store) Check(ctx context.Context) error {
 	return nil
 }
 
+func (*Store) Name() string { return "s3" }
+
 func (s *Store) Sign(ctx context.Context, method, key, header string, ttl time.Duration) (string, error) {
 	if ttl <= 0 {
 		return "", media.ErrState

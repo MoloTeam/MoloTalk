@@ -55,6 +55,8 @@ func (s *Store) Check(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
+func (*Store) Name() string { return "postgres" }
+
 // CreateWithSession атомарно сохраняет пользователя, учётные данные, сеанс и
 // хеш refresh token. Коммит выполняется последним шагом.
 func (s *Store) CreateWithSession(ctx context.Context, registration auth.Registration) error {

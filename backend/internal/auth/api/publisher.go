@@ -15,8 +15,9 @@ import (
 )
 
 type ProfilePublisher struct {
-	conn   *nats.Conn
-	logger *slog.Logger
+	conn    *nats.Conn
+	logger  *slog.Logger
+	Observe func(context.Context, string, string, time.Duration)
 }
 
 func OpenProfilePublisher(address string, logger *slog.Logger) (*ProfilePublisher, error) {
@@ -31,8 +32,15 @@ func OpenProfilePublisher(address string, logger *slog.Logger) (*ProfilePublishe
 func (p *ProfilePublisher) PublishProfile(ctx context.Context, change auth.ProfileChange) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if err := p.publish(ctx, change); err != nil {
+	started := time.Now()
+	err := p.publish(ctx, change)
+	outcome := "ok"
+	if err != nil {
 		logFailure(ctx, p.logger, "profile_publish_failed")
+		outcome = "error"
+	}
+	if p.Observe != nil {
+		p.Observe(ctx, "publish", outcome, time.Since(started))
 	}
 }
 
@@ -50,11 +58,11 @@ func (p *ProfilePublisher) publish(ctx context.Context, change auth.ProfileChang
 			Id: profile.ID, DisplayName: profile.DisplayName, AvatarAttachmentId: profile.AvatarAttachmentID,
 		}},
 	}
-	payload, err := events.Encode(events.Publication{Audience: events.Audience{ProfileOwnerID: profile.ID}, Event: event})
+	message, err := events.BrokerMessage(ctx, events.Publication{Audience: events.Audience{ProfileOwnerID: profile.ID}, Event: event})
 	if err != nil {
 		return err
 	}
-	if err := p.conn.Publish(events.Subject, payload); err != nil {
+	if err := p.conn.PublishMsg(message); err != nil {
 		return err
 	}
 	return p.conn.FlushWithContext(ctx)

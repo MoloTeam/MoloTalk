@@ -89,7 +89,11 @@ func (m *Module) acceptWithAttachments(ctx context.Context, command AttachmentCo
 	if err != nil {
 		return Message{}, err
 	}
-	message, created, err := commands.AcceptAttachments(ctx, command, files, m.deps.Clock.Now())
+	started := m.deps.Clock.Now()
+	message, created, err := commands.AcceptAttachments(ctx, command, files, started)
+	if created || err != nil {
+		m.observe(ctx, "message_save", started, err)
+	}
 	switch {
 	case errors.Is(err, ErrDialogNotFound):
 		return m.rejectWithAttachments(ctx, command, RejectionAccess)
@@ -126,10 +130,26 @@ func (m *Module) rejectWithAttachments(ctx context.Context, command AttachmentCo
 }
 
 func (m *Module) resolveAttachments(ctx context.Context, id string, confirm bool) error {
-	if err := m.deps.Media.ResolveReservation(ctx, id, confirm); err != nil {
-		return err
+	started := m.deps.Clock.Now()
+	err := m.deps.Media.ResolveReservation(ctx, id, confirm)
+	if err == nil {
+		err = m.deps.AttachmentCommands.CompleteAttachments(ctx, id, confirm)
 	}
-	return m.deps.AttachmentCommands.CompleteAttachments(ctx, id, confirm)
+	if confirm {
+		m.observe(ctx, "attachment_link", started, err)
+	}
+	return err
+}
+
+func (m *Module) observe(ctx context.Context, step string, started time.Time, err error) {
+	if m.deps.Observe == nil {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	m.deps.Observe(ctx, step, outcome, m.deps.Clock.Now().Sub(started))
 }
 
 func (m *Module) RecoverAttachments(ctx context.Context) error {
