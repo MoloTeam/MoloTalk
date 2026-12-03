@@ -26,6 +26,7 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/rpc"
 )
 
@@ -74,6 +75,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			return bootstrap.Application{}, err
 		}
 		profileEvents = publisher
+		publisher.Observe = metrics.NewSteps(ctx, logging.New(os.Stdout, config.Auth.Name)).Event
 	}
 	module := auth.New(auth.Deps{
 		Accounts:        store,

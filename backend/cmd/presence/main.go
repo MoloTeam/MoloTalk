@@ -118,6 +118,10 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	}()
 	return bootstrap.Application{
 		Internal: &bootstrap.Internal{Settings: settings, Server: internal},
+		Readiness: []httpserver.ReadinessCheck{
+			httpserver.Dependency{Label: "redis", Ping: func(ctx context.Context) error { return client.Ping(ctx).Err() }},
+			httpserver.Dependency{Label: "nats", Ping: broker.FlushWithContext},
+		},
 		Register: func(routes *httpserver.Routes) error {
 			server := rpc.NewServer()
 			molotalkv1connect.RegisterPresenceServiceHandler(server, handlers{module: module, verify: verify})

@@ -49,6 +49,7 @@ type MessageRepository interface {
 
 // Deps задаёт зависимости модуля Chat.
 type Deps struct {
+	Observe                func(context.Context, string, string, time.Duration)
 	Dialogs                DialogRepository
 	Texts                  TextRepository
 	Events                 MessageEvents

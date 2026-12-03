@@ -16,8 +16,9 @@ import (
 )
 
 type Publisher struct {
-	conn   *nats.Conn
-	logger *logging.Logger
+	conn    *nats.Conn
+	logger  *logging.Logger
+	Observe func(context.Context, string, string, time.Duration)
 }
 
 func OpenPublisher(address string, logger *logging.Logger) (*Publisher, error) {
@@ -30,7 +31,9 @@ func OpenPublisher(address string, logger *logging.Logger) (*Publisher, error) {
 }
 
 func (p *Publisher) PublishMessage(ctx context.Context, change chat.MessageEvent) error {
+	started := time.Now()
 	err := p.publishMessage(ctx, change)
+	p.observePublish(ctx, started, err)
 	if err != nil {
 		id, _ := requestid.FromContext(ctx)
 		p.logger.Write(logging.Record{RequestID: id, ChatID: change.Message.ChatID, MessageID: change.Message.ID,
@@ -57,14 +60,16 @@ func (p *Publisher) publishMessage(ctx context.Context, change chat.MessageEvent
 	default:
 		return errors.New("chat: unknown message event")
 	}
-	if err := p.queue(events.Audience{ChatID: item.ChatID}, event); err != nil {
+	if err := p.queue(ctx, events.Audience{ChatID: item.ChatID}, event); err != nil {
 		return err
 	}
 	return p.conn.FlushWithContext(ctx)
 }
 
 func (p *Publisher) PublishReceipts(ctx context.Context, chatID string, at time.Time, updates []chat.ReceiptEvent) error {
+	started := time.Now()
 	err := p.publishReceipts(ctx, chatID, at, updates)
+	p.observePublish(ctx, started, err)
 	if err != nil {
 		id, _ := requestid.FromContext(ctx)
 		p.logger.Write(logging.Record{RequestID: id, ChatID: chatID, Operation: "publish_receipts", Result: logging.ResultError})
@@ -90,14 +95,16 @@ func (p *Publisher) publishReceipts(ctx context.Context, chatID string, at time.
 		}
 		event := &v1.ServerEvent{EventId: update.ID, OccurredAt: timestamppb.New(at),
 			Event: &v1.ServerEvent_ReceiptUpdated{ReceiptUpdated: receipt}}
-		err := p.queue(events.Audience{ChatID: chatID, RecipientID: update.RecipientID}, event)
+		err := p.queue(ctx, events.Audience{ChatID: chatID, RecipientID: update.RecipientID}, event)
 		publishErr = errors.Join(publishErr, err)
 	}
 	return errors.Join(publishErr, p.conn.FlushWithContext(ctx))
 }
 
 func (p *Publisher) PublishGroup(ctx context.Context, change chat.GroupEvent) error {
+	started := time.Now()
 	err := p.publishGroup(ctx, change)
+	p.observePublish(ctx, started, err)
 	if err != nil {
 		id, _ := requestid.FromContext(ctx)
 		p.logger.Write(logging.Record{RequestID: id, ChatID: change.ChatID,
@@ -117,24 +124,35 @@ func (p *Publisher) publishGroup(ctx context.Context, change chat.GroupEvent) er
 			Event: &v1.ServerEvent_MembershipChanged{MembershipChanged: &v1.MembershipChanged{
 				ChatId: change.ChatID, UserId: change.MemberID,
 			}}}
-		publishErr = p.queue(events.Audience{ChatID: change.ChatID, FormerMemberID: change.FormerMemberID}, event)
+		publishErr = p.queue(ctx, events.Audience{ChatID: change.ChatID, FormerMemberID: change.FormerMemberID}, event)
 	}
 	if change.Dialog != nil {
 		view := dialogView(*change.Dialog)
 		view.UnreadCount = 0 // This value belongs to the viewer used to read the snapshot.
 		event := &v1.ServerEvent{EventId: change.ChatEventID, OccurredAt: at,
 			Event: &v1.ServerEvent_ChatChanged{ChatChanged: view}}
-		publishErr = errors.Join(publishErr, p.queue(events.Audience{ChatID: change.ChatID}, event))
+		publishErr = errors.Join(publishErr, p.queue(ctx, events.Audience{ChatID: change.ChatID}, event))
 	}
 	return errors.Join(publishErr, p.conn.FlushWithContext(ctx))
 }
 
-func (p *Publisher) queue(audience events.Audience, event *v1.ServerEvent) error {
-	payload, err := events.Encode(events.Publication{Audience: audience, Event: event})
+func (p *Publisher) queue(ctx context.Context, audience events.Audience, event *v1.ServerEvent) error {
+	message, err := events.BrokerMessage(ctx, events.Publication{Audience: audience, Event: event})
 	if err != nil {
 		return err
 	}
-	return p.conn.Publish(events.Subject, payload)
+	return p.conn.PublishMsg(message)
+}
+
+func (p *Publisher) observePublish(ctx context.Context, started time.Time, err error) {
+	if p.Observe == nil {
+		return
+	}
+	outcome := "ok"
+	if err != nil {
+		outcome = "error"
+	}
+	p.Observe(ctx, "publish", outcome, time.Since(started))
 }
 
 func (p *Publisher) Close() { p.conn.Close() }

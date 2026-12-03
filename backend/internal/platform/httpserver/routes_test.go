@@ -40,6 +40,7 @@ func TestOptionalRoutes(t *testing.T) {
 				{http.MethodGet, "/app", tc.wantApp},
 				{http.MethodGet, "/healthz", http.StatusOK},
 				{http.MethodHead, "/readyz", http.StatusServiceUnavailable},
+				{http.MethodGet, "/metrics", http.StatusNotFound},
 			} {
 				response := httptest.NewRecorder()
 				handler.ServeHTTP(response, httptest.NewRequest(check.method, "http://example.com"+check.path, nil))

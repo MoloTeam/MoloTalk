@@ -8,6 +8,7 @@ import (
 
 	"github.com/MoloTeam/MoloTalk/backend/internal/gateway"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/clock"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 )
 
 type activeAuth struct{}
@@ -68,8 +69,10 @@ func TestSlowPeerDoesNotBlockAnotherPeerAndShutdown(t *testing.T) {
 	limits := gateway.DefaultLimits()
 	limits.QueueSize = 1
 	limits.WriteDeadline = 400 * time.Millisecond
+	registry := metrics.NewRegistry()
+	steps := metrics.NewSteps(metrics.WithRegistry(t.Context(), registry), nil)
 	module := gateway.New(gateway.Deps{
-		Auth: activeAuth{}, Chats: chatClient{}, Clock: clk,
+		Auth: activeAuth{}, Chats: chatClient{}, Clock: clk, Observer: steps,
 		Verify: func(raw string) (gateway.Session, error) {
 			return gateway.Session{ID: raw, AccountID: "reader", ExpiresAt: clk.Now().Add(time.Minute)}, nil
 		},
@@ -106,5 +109,14 @@ func TestSlowPeerDoesNotBlockAnotherPeerAndShutdown(t *testing.T) {
 	}
 	if code := expectChannel(t, fast.closed); code != gateway.CloseGoingAway {
 		t.Fatalf("fast peer closed with code %d", code)
+	}
+	if count, _ := registry.Lookup("molotalk_steps_total", map[string]string{"step": "fanout", "outcome": "full"}); count != 1 {
+		t.Fatalf("full queue events = %v, want 1", count)
+	}
+	if count, _ := registry.Lookup("molotalk_steps_total", map[string]string{"step": "ws_delivery", "outcome": "ok"}); count != 3 {
+		t.Fatalf("successful live deliveries = %v, want 3", count)
+	}
+	if count, _ := registry.Lookup("molotalk_ws_connections", nil); count != 0 {
+		t.Fatalf("live connections after shutdown = %v", count)
 	}
 }

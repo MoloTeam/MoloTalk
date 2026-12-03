@@ -3,6 +3,11 @@ set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 repo_root=$PWD
+mode=${1:-regression}
+policy=${2:---report}
+[[ $# -le 2 && ( "$mode" == regression || "$mode" == perf ) &&
+  ( "$policy" == --report || "$policy" == --enforce ) ]]
+if [[ "$policy" == --enforce && "$mode" != perf ]]; then exit 2; fi
 umask 077
 run_dir=$(mktemp -d "${TMPDIR:-/tmp}/molotalk-e2e.XXXXXXXX")
 suffix=${run_dir##*.}
@@ -11,6 +16,10 @@ report_path="reports/browser-e2e/$project/run.txt"
 tools=scripts/ci/browser-e2e-tools.mjs
 compose=(docker compose --project-directory "$repo_root" --env-file "$run_dir/.env" -p "$project"
   -f deploy/docker-compose.yml -f deploy/gateway.compose.yml)
+if [[ "$mode" == perf ]]; then
+  report_path="reports/perf/$project/run.txt"
+  compose+=(-f deploy/perf/compose.override.yml)
+fi
 owns_project=false
 stage=setup
 stage_started=$SECONDS
@@ -50,7 +59,7 @@ cleanup() {
     wait "$child" 2>/dev/null
   fi
 
-  if [[ "$stage" == scenario ]]; then
+  if [[ "$stage" == scenario && "$mode" == regression ]]; then
     node "$tools" browser "$run_dir/browser-summary.txt" | tee -a "$report_path"
   fi
   if (( status != 0 )); then
@@ -123,6 +132,38 @@ project_is_empty
 owns_project=true
 run_bounded 600s "${compose[@]}" up --build --wait --wait-timeout 180
 run_bounded 10s node "$tools" ready "$origin"
+
+if [[ "$mode" == perf ]]; then
+  report "stage setup ok $((SECONDS - stage_started))s"
+  stage=scenario
+  stage_started=$SECONDS
+  mkdir "$run_dir/perf"
+  status=0
+  revision=$(git rev-parse --verify HEAD 2>/dev/null || printf '%s' "${MOLOTALK_PERF_SOURCE_REVISION:-}")
+  run_bounded 1000s env -u DEBUG -u PWDEBUG MOLOTALK_E2E_BASE_URL="$origin" MOLOTALK_E2E_MEDIA_ORIGIN="$media_origin" \
+    MOLOTALK_E2E_PROJECT="$project" MOLOTALK_E2E_ENV_FILE="$run_dir/.env" MOLOTALK_E2E_RESULT_DIR="$run_dir/playwright" \
+    MOLOTALK_PERF_SAMPLES="$run_dir/perf/samples.json" MOLOTALK_PERF_SUMMARY="$run_dir/perf/summary.txt" \
+    MOLOTALK_PERF_REVISION="$revision" npm --workspace web run test:perf || status=$?
+  report_status=0
+  node scripts/ci/perf-report.mjs "$run_dir/perf" "$(dirname "$report_path")" "$policy" "$status" || report_status=$?
+  if (( status == 0 )); then
+    report "stage scenario ok $((SECONDS - stage_started))s"
+    stage=metrics
+    stage_started=$SECONDS
+    for service_port in auth:8081 chat:8082 media:8083 presence:8084 gateway:8085; do
+      service=${service_port%:*}
+      port=${service_port#*:}
+      run_bounded 10s "${compose[@]}" exec -T "$service" wget -q -O /dev/null "http://127.0.0.1:$port/readyz"
+      timeout 10s "${compose[@]}" exec -T "$service" wget -q -O - http://127.0.0.1:9090/metrics >"$run_dir/perf/$service.metrics"
+    done
+    node scripts/ci/perf-metrics.mjs "$run_dir/perf" "$(dirname "$report_path")"
+    report "stage metrics ok $((SECONDS - stage_started))s"
+    stage=thresholds
+    stage_started=$SECONDS
+  fi
+  exit "$report_status"
+fi
+
 run_bounded 10s "${compose[@]}" exec -T postgres sh -ec '
   PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"
 ' database-fixtures "$(cat scripts/ci/avatar-commit-retry.sql scripts/ci/message-attachment-restart.sql)"

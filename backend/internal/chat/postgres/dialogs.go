@@ -28,6 +28,8 @@ func (s *Store) Check(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
+func (*Store) Name() string { return "postgres" }
+
 func (s *Store) IsMember(ctx context.Context, actorID, dialogID string) (bool, error) {
 	var member bool
 	err := s.pool.QueryRow(ctx, `

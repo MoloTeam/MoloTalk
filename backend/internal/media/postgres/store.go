@@ -17,6 +17,8 @@ type Store struct{ pool *pgxpool.Pool }
 func New(pool *pgxpool.Pool) *Store              { return &Store{pool: pool} }
 func (s *Store) Check(ctx context.Context) error { return dbError(s.pool.Ping(ctx)) }
 
+func (*Store) Name() string { return "postgres" }
+
 const fields = `a.id::text, a.uploader_id::text, a.purpose, a.status, a.filename, a.content_type,
 	a.size_bytes, a.created_at, a.upload_expires_at, COALESCE(a.temp_object_key, ''),
 	a.object_key, COALESCE(a.thumbnail_key, ''), COALESCE(a.channel_id::text, ''),

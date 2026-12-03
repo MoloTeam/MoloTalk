@@ -42,7 +42,18 @@ func TestAttachmentCommandRecoversAndRetainsIdentity(t *testing.T) {
 	media := &fakeAttachmentMedia{}
 	media.offline.Store(true)
 	var events atomic.Int32
+	var linkErrors, linked atomic.Int32
 	deps := chat.Deps{Texts: store, AttachmentCommands: store, Media: media, Access: store,
+		Observe: func(_ context.Context, step, outcome string, elapsed time.Duration) {
+			if step == "attachment_link" && elapsed == 0 {
+				switch outcome {
+				case "error":
+					linkErrors.Add(1)
+				case "ok":
+					linked.Add(1)
+				}
+			}
+		},
 		Clock: cl, IDs: idgen.NewSystem(cl), Events: publication(func(context.Context, chat.Message) error {
 			events.Add(1)
 			return nil
@@ -73,6 +84,9 @@ func TestAttachmentCommandRecoversAndRetainsIdentity(t *testing.T) {
 	restarted := chat.New(deps)
 	if err := restarted.RecoverAttachments(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if linkErrors.Load() == 0 || linked.Load() != 1 {
+		t.Fatalf("observed attachment links: failed=%d successful=%d", linkErrors.Load(), linked.Load())
 	}
 	page, err := restarted.GetMessages(ctx, reader, chat.HistoryRequest{ChatID: direct})
 	if err != nil || len(page.Messages) != 1 || page.Messages[0].ID != one.ID || !page.Messages[0].AttachmentsLinked ||

@@ -110,7 +110,11 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 	if len(input.AttachmentIDs) != 0 {
 		return m.sendWithAttachments(ctx, message, input.AttachmentIDs)
 	}
+	started := m.deps.Clock.Now()
 	result, created, err := m.deps.Texts.SaveText(ctx, message)
+	if created || err != nil {
+		m.observe(ctx, "message_save", started, err)
+	}
 	if err != nil {
 		return Message{}, err
 	}

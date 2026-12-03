@@ -1,13 +1,42 @@
 package events_test
 
 import (
+	"bytes"
 	"testing"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/events"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/requestid"
 )
+
+func TestBrokerCorrelationPreservesPayloadAndRejectsAmbiguousHeader(t *testing.T) {
+	publication := events.Publication{
+		Audience: events.Audience{ChatID: chat},
+		Event: &v1.ServerEvent{EventId: other, OccurredAt: timestamppb.Now(),
+			Event: &v1.ServerEvent_MessageDeleted{MessageDeleted: &v1.MessageDeleted{ChatId: chat, MessageId: user, Revision: 2}}},
+	}
+	wire, err := events.Encode(publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err := events.BrokerMessage(requestid.WithContext(t.Context(), "q7-fixture-correlation"), publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(message.Data, wire) || events.RequestID(message) != "q7-fixture-correlation" {
+		t.Fatalf("header or unchanged wire body missing")
+	}
+	message.Header["x-request-id"] = []string{"another-id"}
+	if events.RequestID(message) != "" {
+		t.Fatal("duplicate case-insensitive header was accepted")
+	}
+	message, err = events.BrokerMessage(requestid.WithContext(t.Context(), "invalid id"), publication)
+	if err != nil || len(message.Header) != 0 {
+		t.Fatal("invalid header reached the broker", err)
+	}
+}
 
 const (
 	chat  = "01ARZ3NDEKTSV4RRFFQ69G5FA1"

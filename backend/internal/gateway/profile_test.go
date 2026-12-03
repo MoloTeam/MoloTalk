@@ -9,6 +9,7 @@ import (
 
 	"github.com/MoloTeam/MoloTalk/backend/internal/gateway"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/clock"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/metrics"
 )
 
 type profileMembership struct {
@@ -63,8 +64,10 @@ func testSharedChatAudience(t *testing.T, event gateway.Event) {
 	auth := new(profileSessions)
 	chats.owner.Store(true)
 	chats.contact.Store(true)
+	registry := metrics.NewRegistry()
+	steps := metrics.NewSteps(metrics.WithRegistry(t.Context(), registry), nil)
 	module := gateway.New(gateway.Deps{
-		Auth: auth, Chats: chats, Clock: clk,
+		Auth: auth, Chats: chats, Clock: clk, Observer: steps,
 		Verify: func(raw string) (gateway.Session, error) {
 			account := raw
 			if raw == "owner-other-tab" {
@@ -107,9 +110,18 @@ func testSharedChatAudience(t *testing.T, event gateway.Event) {
 	chats.pauseContact.Store(true)
 	publish()
 	expectChannel(t, chats.checkReached)
+	expectNoEvent(outsider)
 	chats.contact.Store(false)
+	clk.Advance(75 * time.Millisecond)
 	close(chats.resumeCheck)
 	expectNoEvent(contact)
+	labels := map[string]string{"step": "ws_delivery", "outcome": "denied"}
+	if count, _ := registry.Lookup("molotalk_steps_total", labels); count != 3 {
+		t.Fatalf("delivery denials for two outsider events and the removed contact = %v, want 3", count)
+	}
+	if elapsed, _ := registry.Lookup("molotalk_step_duration_seconds_sum", labels); elapsed != 0.075 {
+		t.Fatalf("queue and denied delivery took %v seconds, want 0.075", elapsed)
+	}
 	chats.contact.Store(true)
 	chats.owner.Store(false)
 	publish()
