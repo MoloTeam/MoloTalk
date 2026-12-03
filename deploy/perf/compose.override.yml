@@ -1,0 +1,12 @@
+services:
+  auth:
+    environment: &private_metrics
+      METRICS_ADDR: 127.0.0.1:9090
+  chat:
+    environment: *private_metrics
+  media:
+    environment: *private_metrics
+  presence:
+    environment: *private_metrics
+  gateway:
+    environment: *private_metrics

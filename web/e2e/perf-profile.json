@@ -1,0 +1,40 @@
+{
+  "id": "loopback-v1",
+  "browser": "chromium",
+  "network": "https-loopback",
+  "accounts": 3,
+  "historySeed": 120,
+  "historyWindow": 100,
+  "warmup": 1,
+  "samples": 20,
+  "crashSamples": 5,
+  "scenarios": {
+    "profile_name": "NF_Perf_1",
+    "profile_avatar": "NF_Perf_1",
+    "text_recipient": "NF_Perf_2",
+    "receipt_delivered": "NF_Perf_3",
+    "receipt_read": "NF_Perf_3",
+    "edit": "NF_Perf_4",
+    "delete": "NF_Perf_4",
+    "membership_add": "NF_Perf_5",
+    "membership_remove": "NF_Perf_5",
+    "role_promote": "NF_Perf_6",
+    "role_demote": "NF_Perf_6",
+    "history_100": "NF_Perf_7",
+    "other_session": "NF_Perf_8",
+    "presence_online": "NF_Perf_9",
+    "presence_offline": "NF_Perf_9",
+    "presence_crash": "NF_Perf_9"
+  },
+  "thresholdsMs": {
+    "NF_Perf_1": 60000,
+    "NF_Perf_2": 250,
+    "NF_Perf_3": 200,
+    "NF_Perf_4": 250,
+    "NF_Perf_5": 500,
+    "NF_Perf_6": 500,
+    "NF_Perf_7": 1000,
+    "NF_Perf_8": 250,
+    "NF_Perf_9": 30000
+  }
+}
