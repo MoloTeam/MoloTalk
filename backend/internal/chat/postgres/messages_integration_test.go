@@ -62,10 +62,14 @@ func messageDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func textModule(pool *pgxpool.Pool, publish chat.MessageEvents) *chat.Module {
+func textModule(pool *pgxpool.Pool, publish chat.MessageEvents, observe ...func(context.Context, string, string, time.Duration)) *chat.Module {
 	clk := clock.NewManual(time.Unix(1795968000, 0))
-	return chat.New(chat.Deps{Texts: postgres.New(pool), Events: publish, CursorKey: bytes.Repeat([]byte{3}, 32),
-		Clock: clk, IDs: idgen.NewSystem(clk)})
+	deps := chat.Deps{Texts: postgres.New(pool), Events: publish, CursorKey: bytes.Repeat([]byte{3}, 32),
+		Clock: clk, IDs: idgen.NewSystem(clk)}
+	if len(observe) != 0 {
+		deps.Observe = observe[0]
+	}
+	return chat.New(deps)
 }
 
 func TestTextTransactionIdempotencyAndPublish(t *testing.T) {
@@ -73,6 +77,7 @@ func TestTextTransactionIdempotencyAndPublish(t *testing.T) {
 	pool := messageDatabase(t)
 	var sent atomic.Int32
 	var visible atomic.Bool
+	var commits atomic.Int32
 	service := textModule(pool, publication(func(ctx context.Context, message chat.Message) error {
 		var count int
 		if err := pool.QueryRow(ctx, "SELECT count(*) FROM messages WHERE id=$1", message.ID).Scan(&count); err != nil {
@@ -81,7 +86,11 @@ func TestTextTransactionIdempotencyAndPublish(t *testing.T) {
 		visible.Store(count == 1)
 		sent.Add(1)
 		return errors.New("broker offline")
-	}))
+	}), func(_ context.Context, step, outcome string, elapsed time.Duration) {
+		if step == "message_save" && outcome == "ok" && elapsed == 0 {
+			commits.Add(1)
+		}
+	})
 	command := chat.SendTextCommand{ActorID: writer, ChatID: direct, ClientID: requestID, Text: strings.Repeat("😺", 4096)}
 	type result struct {
 		message chat.Message
@@ -101,8 +110,8 @@ func TestTextTransactionIdempotencyAndPublish(t *testing.T) {
 	if left.err != nil || right.err != nil || left.message.ID == "" || left.message.ID != right.message.ID {
 		t.Fatalf("parallel sends returned IDs %q/%q and errors %v/%v", left.message.ID, right.message.ID, left.err, right.err)
 	}
-	if sent.Load() != 1 || !visible.Load() {
-		t.Fatalf("publish calls=%d, committed message visible=%v", sent.Load(), visible.Load())
+	if sent.Load() != 1 || !visible.Load() || commits.Load() != 1 {
+		t.Fatalf("publish calls=%d, committed message visible=%v, observed commits=%d", sent.Load(), visible.Load(), commits.Load())
 	}
 	var recipients []string
 	if err := pool.QueryRow(ctx, "SELECT array_agg(user_id::text ORDER BY user_id) FROM message_receipts WHERE message_id=$1",
@@ -142,10 +151,15 @@ func TestTextSnapshotsMembershipAndRollsBackAfterReceiptFailure(t *testing.T) {
 	ctx := t.Context()
 	pool := messageDatabase(t)
 	var published atomic.Int32
+	var rollbacks atomic.Int32
 	service := textModule(pool, publication(func(context.Context, chat.Message) error {
 		published.Add(1)
 		return nil
-	}))
+	}), func(_ context.Context, step, outcome string, elapsed time.Duration) {
+		if step == "message_save" && outcome == "error" && elapsed == 0 {
+			rollbacks.Add(1)
+		}
+	})
 	if _, err := pool.Exec(ctx, `CREATE FUNCTION reject_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
 		BEGIN RAISE EXCEPTION 'test failure'; END $$;
 		CREATE TRIGGER reject_receipt BEFORE INSERT ON message_receipts
@@ -159,6 +173,9 @@ func TestTextSnapshotsMembershipAndRollsBackAfterReceiptFailure(t *testing.T) {
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM messages WHERE client_message_id=$1", requestID).Scan(&count); err != nil || count != 0 || published.Load() != 0 {
 		t.Fatalf("rollback leaked message or event: count=%d, events=%d, err=%v", count, published.Load(), err)
+	}
+	if rollbacks.Load() != 1 {
+		t.Fatalf("observed rollbacks=%d, want one", rollbacks.Load())
 	}
 	if _, err := pool.Exec(ctx, "DROP TRIGGER reject_receipt ON message_receipts"); err != nil {
 		t.Fatal(err)

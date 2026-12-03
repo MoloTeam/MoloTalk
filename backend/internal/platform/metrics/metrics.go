@@ -38,9 +38,6 @@ var DurationBuckets = []float64{
 	0.005, 0.01, 0.025, 0.05, 0.1, 0.15, 0.2, 0.25, 0.35, 0.5, 0.75, 1, 2.5, 5, 10, 30, 60,
 }
 
-// CountBuckets — границы корзин для небольших целых величин, например глубины очереди.
-var CountBuckets = []float64{0, 1, 2, 4, 8, 16, 32, 64, 128, 256}
-
 var (
 	namePattern  = regexp.MustCompile(`^molotalk_[a-z][a-z0-9_]*$`)
 	labelPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -88,7 +85,6 @@ type family struct {
 	kind    kind
 	labels  []string
 	buckets []float64
-	fn      func() float64
 
 	mu     sync.Mutex
 	series map[string]*series
@@ -138,9 +134,6 @@ type sample struct {
 }
 
 func (f *family) collect() []sample {
-	if f.fn != nil {
-		return []sample{{name: f.name, value: f.fn()}}
-	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
@@ -193,7 +186,7 @@ func NewRegistry() *Registry {
 // register проверяет правила и добавляет семейство. Нарушение правил —
 // ошибка программирования, поэтому оно приводит к panic при сборке процесса,
 // до начала обслуживания.
-func (r *Registry) register(name, help string, k kind, labels []string, buckets []float64, fn func() float64) *family {
+func (r *Registry) register(name, help string, k kind, labels []string, buckets []float64) *family {
 	if !namePattern.MatchString(name) {
 		panic("metrics: invalid metric name " + strconv.Quote(name))
 	}
@@ -224,7 +217,6 @@ func (r *Registry) register(name, help string, k kind, labels []string, buckets 
 		name: name, help: help, kind: k,
 		labels:  slices.Clone(labels),
 		buckets: slices.Clone(buckets),
-		fn:      fn,
 		series:  make(map[string]*series),
 	}
 	r.mu.Lock()
@@ -244,7 +236,7 @@ func (r *Registry) Counter(name, help string, labels ...string) *Counter {
 	if r == nil {
 		return nil
 	}
-	return &Counter{f: r.register(name, help, kindCounter, labels, nil, nil)}
+	return &Counter{f: r.register(name, help, kindCounter, labels, nil)}
 }
 
 // Inc увеличивает счётчик на единицу.
@@ -268,7 +260,7 @@ func (r *Registry) Gauge(name, help string, labels ...string) *Gauge {
 	if r == nil {
 		return nil
 	}
-	return &Gauge{f: r.register(name, help, kindGauge, labels, nil, nil)}
+	return &Gauge{f: r.register(name, help, kindGauge, labels, nil)}
 }
 
 // Set задаёт значение.
@@ -291,18 +283,6 @@ func (g *Gauge) Add(delta float64, values ...string) {
 	g.f.get(values).value += delta
 }
 
-// GaugeFunc регистрирует gauge без меток, значение которого читается при
-// каждом снятии метрик. Функция не должна блокироваться надолго.
-func (r *Registry) GaugeFunc(name, help string, fn func() float64) {
-	if r == nil {
-		return
-	}
-	if fn == nil {
-		panic("metrics: nil function for " + name)
-	}
-	r.register(name, help, kindGauge, nil, nil, fn)
-}
-
 // Histogram — распределение измерений по фиксированным корзинам.
 type Histogram struct{ f *family }
 
@@ -312,7 +292,7 @@ func (r *Registry) Histogram(name, help string, buckets []float64, labels ...str
 	if r == nil {
 		return nil
 	}
-	return &Histogram{f: r.register(name, help, kindHistogram, labels, buckets, nil)}
+	return &Histogram{f: r.register(name, help, kindHistogram, labels, buckets)}
 }
 
 // Observe учитывает измерение. Отрицательное значение считается нулём,

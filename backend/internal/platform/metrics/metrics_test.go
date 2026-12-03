@@ -36,7 +36,7 @@ func TestExpositionFormatIsDeterministic(t *testing.T) {
 	age.Observe(0.0625, "message")
 	age.Observe(0.25, "message")
 	age.Observe(1, "message")
-	registry.GaugeFunc("molotalk_up", "Process is up.", func() float64 { return 1 })
+	registry.Gauge("molotalk_up", "Process is up.").Set(1)
 
 	var got strings.Builder
 	if _, err := registry.WriteTo(&got); err != nil {
@@ -128,7 +128,6 @@ func TestRegistrationRulesRejectUnsafeFamilies(t *testing.T) {
 	mustPanic(t, "histogram without buckets", func() { registry.Histogram("molotalk_h1_seconds", "x", nil) })
 	mustPanic(t, "unsorted buckets", func() { registry.Histogram("molotalk_h2_seconds", "x", []float64{2, 1}) })
 	mustPanic(t, "repeated bucket", func() { registry.Histogram("molotalk_h3_seconds", "x", []float64{1, 1}) })
-	mustPanic(t, "nil gauge function", func() { registry.GaugeFunc("molotalk_f_up", "x", nil) })
 
 	// Допустимые семейства не вызывают panic, а исходные границы не изменяются.
 	registry.Histogram("molotalk_ok_seconds", "ok", buckets, "kind")
@@ -204,7 +203,6 @@ func TestNilRegistryAndInstrumentsAreNoOps(t *testing.T) {
 	counter := registry.Counter("molotalk_nil_total", "Nil.", "kind")
 	gauge := registry.Gauge("molotalk_nil_gauge", "Nil.")
 	histogram := registry.Histogram("molotalk_nil_seconds", "Nil.", metrics.DurationBuckets)
-	registry.GaugeFunc("molotalk_nil_up", "Nil.", func() float64 { return 1 })
 	counter.Inc("x")
 	gauge.Set(1)
 	gauge.Add(1)
