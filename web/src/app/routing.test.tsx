@@ -324,8 +324,8 @@ describe("routes", () => {
   });
 
   it("recovers from a render error without exposing the exception or resetting the store", async () => {
-    const app = createApp({ socket: { connect: () => () => {} }, session: sharedSession(ready()).tab() });
-    const initialSession = app.store.getState().session;
+    const app = createApp({ initial: { session: "authenticated" }, socket: { connect: () => () => {} } });
+    app.start = vi.fn();
     let crash = true;
     function Fault() {
       if (crash) throw new Error("PRIVATE-TOKEN");
@@ -345,7 +345,7 @@ describe("routes", () => {
     crash = false;
     fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
     expect(await screen.findByText("Восстановлено")).toBeDefined();
-    expect(app.store.getState().session).toBe(initialSession);
+    expect(app.store.getState().session).toBe("authenticated");
   });
 
   it.each([
