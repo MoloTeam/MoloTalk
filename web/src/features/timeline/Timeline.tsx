@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Trash2, Check, CheckCheck } from "lucide-react";
 
 import { useAppPreview, useAppSelector, useAppUi, useMessageActions, useReceiptActions } from "../../app/AppProvider";
 import type { ChatMessage, MessageAttachment, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
 import { Avatar } from "../access/Avatar";
-import { IconButton, Sheet } from "../../ui/primitives";
+import { IconButton, Modal, Sheet } from "../../ui/primitives";
 import { useCoarsePointer } from "../../ui/useMobile";
 import { MessageFile } from "./MessageFile";
 import { groupMessages } from "./grouping";
@@ -28,6 +28,17 @@ function statusLabel(summary: ReceiptSummary | undefined) {
     if (summary.delivered === summary.recipients) return "Доставлено";
   }
   return "Отправлено";
+}
+
+function DeliveryMark({ summary }: { summary: ReceiptSummary | undefined }) {
+  const label = statusLabel(summary);
+  const read = label === "Прочитано";
+  return (
+    <span className="receipt-status inline-flex items-center" role="status" data-testid="receipt-status" aria-label={label} title={label}>
+      <span className="sr-only">{label}</span>
+      {read ? <CheckCheck aria-hidden="true" className="size-3.5" /> : <Check aria-hidden="true" className="size-3.5" />}
+    </span>
+  );
 }
 
 function MessageRow({
@@ -163,6 +174,11 @@ function MessageRow({
           ))}
         </ul>
       ) : null}
+      <div className={["mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted", own ? "justify-end" : "justify-start"].join(" ")}>
+        <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
+        {item.editedAt !== undefined && <span>изменено</span>}
+        {own ? <DeliveryMark summary={summary} /> : null}
+      </div>
       {own ? (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
@@ -200,8 +216,10 @@ function MessageRow({
         lastInRun ? "mb-1.5" : "mb-0.5",
       ].join(" ")}
     >
-      {!own && lastInRun ? (
-        <Avatar id={item.authorAvatarId} name={item.authorName || "Автор"} size="sm" testId="message-author-avatar" />
+      {!own ? (
+        <span className="flex size-8 shrink-0 items-end justify-center">
+          {lastInRun ? <Avatar id={item.authorAvatarId} name={item.authorName || "Автор"} size="sm" testId="message-author-avatar" /> : null}
+        </span>
       ) : null}
       <div className={["flex min-w-0 max-w-[min(85%,42rem)] flex-col", own ? "items-end" : "items-start"].join(" ")}>
         {coarse || !own ? bubble : (
@@ -219,11 +237,6 @@ function MessageRow({
             </ContextMenu.Portal>
           </ContextMenu.Root>
         )}
-        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 px-1 text-[11px] text-muted">
-          <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
-          {item.editedAt !== undefined && <span>изменено</span>}
-          {own && <span className="receipt-status" role="status" data-testid="receipt-status">{statusLabel(summary)}</span>}
-        </div>
         {own && (draft ? (
           <form className="message-editor mt-1 w-full" aria-label="Правка сообщения" onSubmit={(event) => {
             event.preventDefault();
@@ -352,8 +365,8 @@ function ImagePreview({ chatId, messageId, file }: {
   }
 
   return (
-    <Sheet open onOpenChange={(open) => { if (!open) close(); }} title={file.filename} description="Просмотр изображения">
-      <div className="grid gap-3" data-testid="image-viewer">
+    <Modal open full onOpenChange={(open) => { if (!open) close(); }} title={file.filename} description="Просмотр изображения">
+      <div className="grid min-h-0 gap-3" data-testid="image-viewer">
         {state === "loading" ? <p role="status" className="text-sm text-muted">Загрузка изображения…</p> : null}
         {state === "error" ? (
           <div role="alert" className="text-sm text-error">
@@ -361,12 +374,12 @@ function ImagePreview({ chatId, messageId, file }: {
             <button type="button" className="underline" onClick={() => { setState("loading"); setAttempt((value) => value + 1); }}>Повторить</button>
           </div>
         ) : null}
-        {url ? <img src={url} alt={file.filename} className="max-h-[70dvh] w-full rounded-md object-contain" /> : null}
+        {url ? <div className="grid min-h-0 flex-1 place-items-center overflow-hidden rounded-lg bg-black/20 p-2"><img src={url} alt={file.filename} className="max-h-[76dvh] max-w-full object-contain" /></div> : null}
         <button type="button" className="justify-self-start text-sm underline disabled:opacity-50" disabled={downloading} onClick={() => void download()}>
           {downloading ? "Скачиваем…" : "Скачать"}
         </button>
       </div>
-    </Sheet>
+    </Modal>
   );
 }
 

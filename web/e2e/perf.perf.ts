@@ -336,8 +336,8 @@ test("group", async ({ browser, baseURL }) => {
     await observer.getByRole("link", { name: new RegExp(title, "u") }).click();
     await new ChatPage(editor).openMembers();
     await new ChatPage(observer).openMembers();
-    const entry = editor.locator(groupMembers).filter({ hasText: "@" + guest.username });
-    const guestRow = { selector: groupMembers, within: "@" + guest.username };
+    const entry = editor.locator(groupMembers).filter({ hasText: guest.name });
+    const guestRow = { selector: groupMembers, within: guest.name };
     for (let index = -profile.warmup; index < profile.samples; index++) {
       await picker.fill("@" + guest.username);
       await measure("membership_add", index, invite(guest), "AddGroupMember", [
@@ -346,13 +346,15 @@ test("group", async ({ browser, baseURL }) => {
       await arriving.getByRole("link", { name: new RegExp(title, "u") }).click();
       await new ChatPage(arriving).openMembers();
       for (const [key, button, role] of [
-        ["role_promote", "Назначить администратором", "· Администратор"],
-        ["role_demote", "Снять роль администратора", "· Участник"],
+        ["role_promote", "Назначить администратором", "Администратор"],
+        ["role_demote", "Снять роль администратора", "Участник"],
       ] as const) {
-        await measure(key, index, entry.getByRole("button", { name: button }), "SetGroupMemberRole",
+        await entry.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
+        await measure(key, index, editor.getByRole("menuitem", { name: button }), "SetGroupMemberRole",
           [editor, observer, arriving].map((page) => [page, { ...guestRow, text: role }]));
       }
-      await measure("membership_remove", index, entry.getByRole("button", { name: "Исключить" }), "RemoveGroupMember", [
+      await entry.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
+      await measure("membership_remove", index, editor.getByRole("menuitem", { name: "Исключить" }), "RemoveGroupMember", [
         [editor, { ...guestRow, absent: true }], [observer, { ...guestRow, absent: true }],
         [arriving, { selector: '[role="status"]', text: "Диалог недоступен.", excludes: { selector: "a", text: title } }],
       ]);

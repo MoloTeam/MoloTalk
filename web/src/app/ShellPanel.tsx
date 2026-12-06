@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useAppSelector } from "./AppProvider";
 import { ProfileContent } from "../features/access/ProfileScreen";
 import { GroupMembers } from "../features/dialogs/GroupControls";
-import { Sheet } from "../ui/primitives";
+import { Modal, Sheet } from "../ui/primitives";
 
 export type ShellPanel = "profile" | "members";
 
@@ -50,14 +50,28 @@ export function ShellPanelHost({ panel, onClose }: { panel: ShellPanel | null; o
   if (!panel) return null;
   if (panel === "members" && (!selected || selected.kind !== "group")) return null;
 
+  if (panel === "profile") {
+    return (
+      <Modal
+        open
+        wide
+        onOpenChange={(open) => { if (!open) onClose(); }}
+        title="Профиль"
+        description="Настройки профиля"
+      >
+        <ProfileContent compact />
+      </Modal>
+    );
+  }
+
   return (
     <Sheet
       open
       onOpenChange={(open) => { if (!open) onClose(); }}
-      title={panel === "profile" ? "Профиль" : "Участники группы"}
-      description={panel === "profile" ? "Настройки профиля" : "Участники открытого группового диалога"}
+      title="Участники группы"
+      description="Участники открытого группового диалога"
     >
-      {panel === "profile" ? <ProfileContent compact /> : selected ? <GroupMembers chat={selected} embedded /> : null}
+      {selected ? <GroupMembers chat={selected} embedded /> : null}
     </Sheet>
   );
 }

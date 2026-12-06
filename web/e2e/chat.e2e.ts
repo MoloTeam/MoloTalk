@@ -321,7 +321,8 @@ test("message files recover after Chat and Media restart", {
       await new ChatPage(alice).openMembers();
       const member = alice.getByRole("list", { name: "Участники группы" }).getByRole("listitem")
         .filter({ hasText: guest.name });
-      await member.getByRole("button", { name: "Исключить" }).click();
+      await member.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
+      await alice.getByRole("menuitem", { name: "Исключить" }).click();
       await expect(download(bob, files[0].name)).toHaveCount(0);
       expect((await bob.request.post(preparePath, { data, headers: guestHeaders })).status()).toBe(404);
       const previouslyIssued = await guestContext.request.get(old);
@@ -500,7 +501,8 @@ test("group roles, membership and reconnect", {
       await expect(groupInput(admin)).toHaveCount(0);
     });
 
-    const grant = entry(owner, "admin").getByRole("button", { name: "Назначить администратором" });
+    await entry(owner, "admin").getByRole("button", { name: "Действия участника admin" }).click();
+    const grant = owner.getByRole("menuitem", { name: "Назначить администратором" });
     await expect(grant).toBeEnabled();
     await test.step("group-role", async () => {
       await grant.click();
@@ -529,7 +531,8 @@ test("group roles, membership and reconnect", {
       await interrupted.disconnect();
       await test.step("group-removal", async () => {
         await Promise.all([owner, admin, secondTab].map((page) => new ChatPage(page).openMembers()));
-        await entry(admin, "guest").getByRole("button", { name: "Исключить" }).click();
+        await entry(admin, "guest").getByRole("button", { name: "Действия участника guest" }).click();
+        await admin.getByRole("menuitem", { name: "Исключить" }).click();
         await Promise.all([
           expect(guest.getByRole("status").filter({ hasText: "Диалог недоступен." })).toBeVisible(),
           expect(guest.getByRole("link", { name: title })).toHaveCount(0),

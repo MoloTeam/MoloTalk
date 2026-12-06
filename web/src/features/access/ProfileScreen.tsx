@@ -207,7 +207,7 @@ function ThemeSection() {
 function Card({ title, children, label }: { title: string; children: ReactNode; label?: string }) {
   return (
     <section aria-label={label ?? title} className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface p-4">
-      <h2 className="text-base font-semibold">{title}</h2>
+      <h2 className="text-base font-semibold text-text">{title}</h2>
       {children}
     </section>
   );
@@ -220,7 +220,7 @@ export function ProfileContent({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="mx-auto grid w-full min-w-0 max-w-2xl gap-4">
-      <h1 className={compact ? "sr-only" : "text-xl font-semibold"}>Профиль</h1>
+      <h1 className={compact ? "sr-only text-text" : "text-xl font-semibold text-text"}>Профиль</h1>
       {profile ? (
         <div key={profile.id} className="grid min-w-0 gap-4">
           <Card title="Аватар">

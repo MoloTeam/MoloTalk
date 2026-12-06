@@ -164,7 +164,7 @@ function ChatScreen() {
               testId="chat-avatar"
             />
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-base font-semibold" data-testid="chat-title">{selected.title}</h2>
+              <h2 className="truncate text-base font-semibold text-text" data-testid="chat-title">{selected.title}</h2>
               {selected.kind === "group" ? (
                 <p className="truncate text-xs text-muted">
                   {selected.members?.length ?? 0} участников
