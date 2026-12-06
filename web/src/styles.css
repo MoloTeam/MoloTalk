@@ -1,6 +1,6 @@
 /*
- * Переходные стили #76: формы аккаунта, история/редактор и группы.
- * Оболочка, список, шапка и панели оформлены Tailwind-токенами в index.css.
+ * Переходные стили #77: формы аккаунта и группы.
+ * История и редактор оформлены Tailwind-токенами в компонентах.
  */
 
 .screen {
@@ -69,88 +69,10 @@
   gap: 0.4rem;
 }
 
-.composer-files-label,
-.composer-files li,
-.message-file {
-  display: flex;
-  flex-wrap: wrap;
+.composer-files-label {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  overflow-wrap: anywhere;
-}
-
-.composer-files,
-.message-files {
-  list-style: none;
-  padding: 0;
-  margin: 0.25rem 0;
-}
-
-.message-file img {
-  width: 4rem;
-  height: 4rem;
-  object-fit: contain;
-}
-
-.message-scroll {
-  min-height: 0;
-  overflow-y: auto;
-  padding: 0.35rem;
-}
-
-.message-list {
-  display: grid;
-  gap: 0.6rem;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.message-list > li {
-  justify-self: start;
-  max-width: 85%;
-  padding: 0.55rem 0.75rem;
-  background: var(--hover);
-  border-radius: 0.75rem;
-  overflow-wrap: anywhere;
-}
-
-.message-list .own-message {
-  justify-self: end;
-  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
-}
-
-.message-list p {
-  margin: 0.25rem 0 0;
-  white-space: pre-wrap;
-}
-
-.message-meta {
-  display: flex;
-  align-items: baseline;
-  gap: 0.65rem;
-}
-
-.message-meta time,
-.message-meta small {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-
-.message-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-}
-
-.message-editor {
-  margin-top: 0.5rem;
-}
-
-.composer textarea,
-.message-editor textarea {
-  box-sizing: border-box;
-  width: 100%;
-  resize: vertical;
+  gap: 0.35rem;
+  cursor: pointer;
+  text-decoration: underline;
 }

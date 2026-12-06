@@ -3,8 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useMessageActions } from "../../app/AppProvider";
 import type { MessageAttachment } from "../../state/store";
 
-export function MessageFile({ chatId, messageId, file, linked }: {
-  chatId: string; messageId: string; file: MessageAttachment; linked: boolean;
+export function MessageFile({ chatId, messageId, file, linked, onPreview }: {
+  chatId: string;
+  messageId: string;
+  file: MessageAttachment;
+  linked: boolean;
+  onPreview?: () => void;
 }) {
   const actions = useMessageActions();
   const [preview, setPreview] = useState<string>();
@@ -51,15 +55,27 @@ export function MessageFile({ chatId, messageId, file, linked }: {
     }
   }
 
+  const image = linked && preview && file.contentType.startsWith("image/");
   return (
-    <li className="message-file">
-      {linked && preview && <img src={preview} alt={file.filename} />}
-      <span>{file.filename}</span>
+    <li className="message-file flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/70 bg-surface/60 p-2" data-testid="message-file">
+      {image ? (
+        <button
+          type="button"
+          className="shrink-0 rounded-sm focus-visible:outline-2"
+          aria-label={`Открыть ${file.filename}`}
+          data-preview-id={`${chatId}/${messageId}/${file.id}`}
+          onClick={onPreview}
+        >
+          <img src={preview} alt={file.filename} className="max-h-48 max-w-full rounded-sm object-contain" />
+        </button>
+      ) : null}
+      <span className="min-w-0 flex-1 break-words text-sm">{file.filename}</span>
       {linked ? (
-        <button type="button" disabled={loading} onClick={() => void download()}
+        <button type="button" className="text-sm underline disabled:opacity-50" disabled={loading} onClick={() => void download()}
           aria-label={`Скачать ${file.filename}`}>{loading ? "Загрузка…" : "Скачать"}</button>
-      ) : <small role="status">Ожидает привязки</small>}
-      {failed && <small role="status">Файл недоступен. Попробуйте ещё раз.</small>}
+      ) : <small role="status" className="text-xs text-muted">Ожидает привязки</small>}
+      {loading ? <small role="status" className="text-xs text-muted">Загрузка файла…</small> : null}
+      {failed && <small role="status" className="text-xs text-error">Файл недоступен. Попробуйте ещё раз.</small>}
     </li>
   );
 }

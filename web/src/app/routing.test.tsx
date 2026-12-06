@@ -110,6 +110,7 @@ describe("routes", () => {
     let authorName = "Previous author";
     const app = renderAt(`/chats/${chatId}`, {
       session: sharedSession(ready()).tab(),
+      dialogApi: { ...dialogApi, getChat: async () => ({ id: chatId, title: "Group", kind: "group" }) },
       messageApi: {
         read: async () => ({ messages: [{
           id: "history-row", chatId, clientId: "history-row", authorId: "other", authorName,
@@ -121,7 +122,7 @@ describe("routes", () => {
       },
     });
     const author = await screen.findByText("Previous author");
-    const viewport = author.closest<HTMLElement>(".message-scroll");
+    const viewport = author.closest<HTMLElement>("[data-testid='message-scroll']");
     expect(viewport).not.toBeNull();
     if (!viewport) throw new Error("History viewport is missing");
     Object.defineProperties(viewport, {
@@ -264,7 +265,8 @@ describe("routes", () => {
     const ownRow = within((await screen.findByText(own.text)).closest("li")!);
     const peerRow = within(screen.getByText(peer.text).closest("li")!);
     expect(peerRow.queryByRole("button")).toBeNull();
-    fireEvent.click(ownRow.getByRole("button", { name: "Редактировать" }));
+    fireEvent.pointerDown(ownRow.getByRole("button", { name: "Действия сообщения" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Редактировать" }));
     expect(ownRow.getByRole<HTMLTextAreaElement>("textbox").value).toBe(own.text);
     enter("Текст правки", "Мой черновик");
     fireEvent.click(ownRow.getByRole("button", { name: "Сохранить" }));
@@ -276,7 +278,8 @@ describe("routes", () => {
     await ownRow.findByText("Мой черновик");
     expect(ownRow.getByText("изменено")).toBeDefined();
     expect(edit).toHaveBeenLastCalledWith(chatId, "mine", 2, "Мой черновик");
-    await act(async () => fireEvent.click(ownRow.getByRole("button", { name: "Удалить" })));
+    fireEvent.pointerDown(ownRow.getByRole("button", { name: "Действия сообщения" }), { button: 0, ctrlKey: false });
+    await act(async () => fireEvent.click(await screen.findByRole("menuitem", { name: "Удалить" })));
     expect(remove).toHaveBeenCalledExactlyOnceWith(chatId, "mine");
     expect(screen.queryByText("Мой черновик")).toBeNull();
   });

@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import type { AppInstance } from "./createApp";
 import type { AppActions } from "../sync/actions";
 import type { AppState } from "../state/store";
-import type { ThemePreference, UiStore } from "../ui/uiStore";
+import type { PreviewKey, ThemePreference, UiStore } from "../ui/uiStore";
 
 const AppContext = createContext<AppInstance | null>(null);
 
@@ -40,6 +40,11 @@ export function useAppUi(): UiStore {
 export function useThemePreference(): ThemePreference {
   const ui = useAppUi();
   return useSyncExternalStore(ui.subscribe, () => ui.getState().theme, () => ui.getState().theme);
+}
+
+export function useAppPreview(): PreviewKey | null {
+  const ui = useAppUi();
+  return useSyncExternalStore(ui.subscribe, () => ui.getState().preview, () => ui.getState().preview);
 }
 
 export function useDialogActions() {

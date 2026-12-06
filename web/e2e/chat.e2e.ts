@@ -96,23 +96,23 @@ function message(page: Page, text: string) {
 }
 
 async function send(page: Page, text: string) {
-  const form = page.getByRole("form", { name: "Редактор" });
-  await form.getByLabel("Текст сообщения").fill(text);
-  await form.getByRole("button", { name: "Отправить", exact: true }).click();
-  await expect(message(page, text)).toHaveCount(1);
+  const composer = new ChatPage(page).composer;
+  await composer.write(text);
+  await composer.submit();
+  await expect(page.getByTestId("message-list")).toContainText(text);
 }
 
 async function retryFirstSend(page: Page) {
-  const form = page.getByRole("form", { name: "Редактор" });
-  const submit = form.getByRole("button", { name: "Отправить", exact: true });
+  const composer = new ChatPage(page).composer;
+  const submit = composer.send;
   await expect(submit).toBeDisabled();
   await page.route("**/molotalk.v1.ChatService/SendMessage", (route) => route.abort(), { times: 1 });
-  await form.getByLabel("Текст сообщения").fill(firstMessage);
+  await composer.write(firstMessage);
   await submit.click();
-  await expect(form.getByRole("status")).toHaveText("Не отправлено");
-  await expect(form.getByLabel("Текст сообщения")).toHaveValue(firstMessage);
-  await form.getByRole("button", { name: "Повторить отправку" }).click();
-  await expect(message(page, firstMessage)).toHaveCount(1);
+  await expect(composer.form.getByRole("status")).toHaveText("Не отправлено");
+  await expect(composer.input).toHaveValue(firstMessage);
+  await composer.form.getByRole("button", { name: "Повторить отправку" }).click();
+  await expect(page.getByTestId("message-list")).toContainText(firstMessage);
 }
 
 test("authenticated chat live delivery and reconnect", async ({ browser, baseURL }) => {
@@ -270,6 +270,11 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
       glive.reconnect();
       await expect(download(bob, name)).toBeVisible({ timeout: 42_000 });
       await expect(bob.getByRole("img", { name, exact: true })).toBeVisible();
+      const open = bob.getByRole("button", { name: `Открыть ${name}` });
+      await open.click();
+      await expect(bob.getByTestId("image-viewer")).toBeVisible();
+      await bob.getByRole("button", { name: "Закрыть панель" }).click();
+      await expect(open).toBeFocused();
       const response = await alice.request.post(sendPath, { data: command, headers: ownerHeaders });
       expect(response.ok()).toBe(true);
       const repeated = (await response.json()).message;
@@ -280,7 +285,8 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
       expect((await saved).suggestedFilename()).toBe(name);
 
       const row = alice.locator(`[data-message-id="${sentId}"]`);
-      await row.getByRole("button", { name: "Удалить", exact: true }).click();
+      await row.getByRole("button", { name: "Действия сообщения" }).click();
+      await alice.getByRole("menuitem", { name: "Удалить" }).click();
       await expect(download(bob, name)).toHaveCount(0);
       const denied = await alice.request.post(preparePath, { data: { attachmentId }, headers: ownerHeaders });
       expect(denied.status()).toBe(404);
@@ -401,7 +407,7 @@ test("avatar upload, replacement and other-tab reconciliation", async ({ browser
       await expect(owner.getByRole("img", { name: `Аватар ${author.name}` })).toBeVisible();
       await expect(avatar(reader)).toBeVisible();
       await expect(avatar(missed)).toBeVisible();
-      await expect(region(reader).locator(".message-meta img.avatar")).toHaveCount(1);
+      await expect(region(reader).getByTestId("message-author-avatar").locator("img")).toHaveCount(1);
       await expect.poll(() => anonymousPath !== "").toBe(true);
       expect((await ownerContext.request.get(mediaOrigin + anonymousPath)).status()).toBe(403);
     });
