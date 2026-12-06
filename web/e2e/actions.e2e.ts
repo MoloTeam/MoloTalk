@@ -106,20 +106,46 @@ test("history keeps its anchor and offers a counted return while reading above",
     const chat = new ChatPage(ownerPage);
     await expect(chat.rows).toHaveCount(50);
     const scroller = chat.history;
-    await scroller.evaluate((element) => { element.scrollTop = 0; element.dispatchEvent(new Event("scroll")); });
     const before = await scroller.evaluate((element) => {
+      element.scrollTop = 0;
       const rect = element.getBoundingClientRect();
       const row = [...element.querySelectorAll<HTMLElement>("[data-message-id]")]
         .find((item) => item.getBoundingClientRect().bottom > rect.top);
-      return row ? { id: row.dataset.messageId!, top: row.getBoundingClientRect().top } : null;
+      const marker = row ? { id: row.dataset.messageId!, offset: row.getBoundingClientRect().top - rect.top } : null;
+      element.dispatchEvent(new Event("scroll"));
+      return marker;
     });
     expect(before).not.toBeNull();
-    await ownerPage.getByRole("button", { name: "Загрузить более ранние сообщения" }).click();
     await expect(chat.rows).toHaveCount(55);
     await expect.poll(async () => scroller.evaluate((element, marker) => {
       const row = element.querySelector<HTMLElement>(`[data-message-id="${marker.id}"]`);
-      return row ? Math.abs(row.getBoundingClientRect().top - marker.top) : 10_000;
+      const offset = row ? row.getBoundingClientRect().top - element.getBoundingClientRect().top : Infinity;
+      return Math.abs(offset - marker.offset);
     }, before!)).toBeLessThan(2);
+
+    const [anchor, next] = await scroller.evaluate((element) => {
+      const { top, bottom } = element.getBoundingClientRect();
+      return [...element.querySelectorAll<HTMLElement>("[data-message-id]")]
+        .filter((row) => {
+          const rect = row.getBoundingClientRect();
+          return rect.bottom > top && rect.top < bottom;
+        })
+        .slice(0, 2)
+        .map((row) => ({ id: row.dataset.messageId!, offset: row.getBoundingClientRect().top - top }));
+    });
+    expect(anchor).toBeDefined();
+    expect(next).toBeDefined();
+    const deletion = await ownerPage.request.post(`${baseURL}/molotalk.v1.ChatService/DeleteMessage`, {
+      headers: { Authorization: authorization!, "Connect-Protocol-Version": "1" },
+      data: { chatId, messageId: anchor!.id },
+    });
+    expect(deletion.ok()).toBe(true);
+    await expect(chat.rows).toHaveCount(54);
+    await expect.poll(() => scroller.evaluate((element, marker) => {
+      const row = element.querySelector<HTMLElement>(`[data-message-id="${marker.id}"]`);
+      const offset = row ? row.getBoundingClientRect().top - element.getBoundingClientRect().top : Infinity;
+      return Math.abs(offset - marker.offset);
+    }, next!)).toBeLessThan(2);
 
     await peerPage.goto("/chats");
     const peerHistory = peerPage.waitForRequest((request) => request.url().endsWith("/GetMessages"));

@@ -54,9 +54,11 @@ export function Composer({ chatId }: { chatId: string }) {
   }
 
   function drop(event: DragEvent<HTMLFormElement>) {
-    event.preventDefault();
     setDragging(false);
-    addFiles(Array.from(event.dataTransfer.files));
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0 && !event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    addFiles(files);
   }
 
   return (

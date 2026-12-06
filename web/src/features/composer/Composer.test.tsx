@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppProvider } from "../../app/AppProvider";
@@ -52,6 +52,19 @@ describe("Composer", () => {
     const second = new File(["two"], "two.png", { type: "image/png" });
     fireEvent.drop(screen.getByTestId("composer"), { dataTransfer: { files: [second], types: ["Files"] } });
     expect(addFiles).toHaveBeenLastCalledWith("chat", [second]);
+  });
+
+  it("preserves native drops of text and links in the editor", () => {
+    const { addFiles } = renderComposer();
+    const input = screen.getByRole("textbox", { name: "Текст сообщения" });
+
+    const drop = createEvent.drop(input, {
+      cancelable: true, dataTransfer: { files: [], types: ["text/plain", "text/uri-list"] },
+    });
+    fireEvent(input, drop);
+
+    expect(drop.defaultPrevented).toBe(false);
+    expect(addFiles).not.toHaveBeenCalled();
   });
 
   it("shows an indeterminate uploading chip without a percentage", () => {

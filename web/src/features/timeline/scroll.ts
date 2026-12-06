@@ -10,17 +10,27 @@ export function isAtTail(element: Pick<HTMLElement, "scrollTop" | "scrollHeight"
   return distanceFromTail(element) <= TAIL_THRESHOLD;
 }
 
-export function firstVisibleRow(
-  rows: ArrayLike<HTMLElement>,
-  viewportTop: number,
-): { id: string; top: number } | null {
-  for (const row of Array.from(rows)) {
+export function visibleRowOffsets(viewport: HTMLElement): Map<string, number> {
+  const { top, bottom } = viewport.getBoundingClientRect();
+  const offsets = new Map<string, number>();
+  for (const row of viewport.querySelectorAll<HTMLElement>("[data-message-id]")) {
     const id = row.dataset.messageId;
     if (!id) continue;
     const bounds = row.getBoundingClientRect();
-    if (bounds.bottom > viewportTop) return { id, top: bounds.top };
+    if (bounds.top >= bottom) break;
+    if (bounds.bottom > top) offsets.set(id, bounds.top - top);
   }
-  return null;
+  return offsets;
+}
+
+export function restoreRowOffset(viewport: HTMLElement, offsets: ReadonlyMap<string, number>) {
+  for (const row of viewport.querySelectorAll<HTMLElement>("[data-message-id]")) {
+    const offset = offsets.get(row.dataset.messageId ?? "");
+    if (offset === undefined) continue;
+    const currentOffset = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    viewport.scrollTop += currentOffset - offset;
+    return;
+  }
 }
 
 export function newMessageIds(known: Set<string>, items: ChatMessage[]): string[] {

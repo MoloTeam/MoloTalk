@@ -61,4 +61,16 @@ describe("long press", () => {
     vi.advanceTimersByTime(500);
     expect(open).not.toHaveBeenCalled();
   });
+
+  it("cancels a pending hold when another finger touches the screen", () => {
+    vi.useFakeTimers();
+    const open = vi.fn();
+    const gesture = createLongPress({ onLongPress: open });
+    gesture.pointerDown(point());
+    vi.advanceTimersByTime(250);
+    gesture.pointerDown(point({ pointerId: 2, isPrimary: false }));
+    vi.advanceTimersByTime(500);
+    expect(open).not.toHaveBeenCalled();
+    expect(gesture.active()).toBe(false);
+  });
 });

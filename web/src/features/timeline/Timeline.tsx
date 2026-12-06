@@ -4,7 +4,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 
 import { useAppPreview, useAppSelector, useAppUi, useMessageActions, useReceiptActions } from "../../app/AppProvider";
-import type { ChatMessage, ReceiptSummary } from "../../state/store";
+import type { ChatMessage, MessageAttachment, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
 import { Avatar } from "../access/Avatar";
 import { IconButton, Sheet } from "../../ui/primitives";
@@ -12,7 +12,7 @@ import { useCoarsePointer } from "../../ui/useMobile";
 import { MessageFile } from "./MessageFile";
 import { groupMessages } from "./grouping";
 import { createLongPress } from "./longPress";
-import { distanceFromTail, firstVisibleRow, isAtTail, newMessageIds, TAIL_THRESHOLD } from "./scroll";
+import { distanceFromTail, isAtTail, newMessageIds, restoreRowOffset, TAIL_THRESHOLD, visibleRowOffsets } from "./scroll";
 
 const timeLabel = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
@@ -63,22 +63,28 @@ function MessageRow({
   }), [own]);
 
   useEffect(() => {
+    if (!own) return;
     const cancel = () => gesture.cancel();
+    const down = (event: PointerEvent) => {
+      if (event.pointerType === "touch" && !event.isPrimary) gesture.cancel();
+    };
     const move = (event: PointerEvent) => gesture.pointerMove(event);
     const up = (event: PointerEvent) => gesture.pointerUp(event);
     const pointerCancel = () => gesture.cancel();
     window.addEventListener("scroll", cancel, true);
+    window.addEventListener("pointerdown", down, true);
     window.addEventListener("pointermove", move, true);
     window.addEventListener("pointerup", up, true);
     window.addEventListener("pointercancel", pointerCancel, true);
     return () => {
       window.removeEventListener("scroll", cancel, true);
+      window.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("pointercancel", pointerCancel, true);
       gesture.cancel();
     };
-  }, [gesture]);
+  }, [gesture, own]);
 
   useEffect(() => {
     if (!draft) return;
@@ -125,7 +131,7 @@ function MessageRow({
 
   function pointerDown(event: React.PointerEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
-    if (target.closest("a,button,input,textarea,select")) return;
+    if (!own || target.closest("a,button,input,textarea,select")) return;
     touchTarget.current = event.currentTarget;
     gesture.pointerDown(event);
   }
@@ -254,28 +260,48 @@ function MessageRow({
 function ImageViewer({ chatId }: { chatId: string }) {
   const preview = useAppPreview();
   const ui = useAppUi();
+  const file = useAppSelector((state) => {
+    if (preview?.chatId !== chatId || state.history.chatId !== chatId) return undefined;
+    const message = state.history.items.find((item) => item.id === preview.messageId);
+    if (!message || message.deleted || !message.attachmentsLinked) return undefined;
+    return message.attachments?.find((item) => item.id === preview.fileId);
+  });
+
+  useEffect(() => {
+    if (preview && !file && ui.getState().preview === preview) ui.closePreview();
+  }, [file, preview, ui]);
+
+  useLayoutEffect(() => () => {
+    if (ui.getState().preview?.chatId === chatId) ui.closePreview();
+  }, [chatId, ui]);
+
+  if (!preview || !file) return null;
+  return (
+    <ImagePreview
+      key={`${chatId}/${preview.messageId}/${file.id}`}
+      chatId={chatId}
+      messageId={preview.messageId}
+      file={file}
+    />
+  );
+}
+
+function ImagePreview({ chatId, messageId, file }: {
+  chatId: string; messageId: string; file: MessageAttachment;
+}) {
+  const ui = useAppUi();
   const actions = useMessageActions();
-  const messages = useAppSelector((state) => state.history.items);
   const [url, setUrl] = useState<string>();
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [attempt, setAttempt] = useState(0);
   const [downloading, setDownloading] = useState(false);
   const downloadRequest = useRef<AbortController | null>(null);
-  const current = preview?.chatId === chatId
-    ? messages.find((message) => message.id === preview.messageId)
-    : undefined;
-  const file = current?.attachments?.find((item) => item.id === preview?.fileId);
-  const active = Boolean(preview?.chatId === chatId && current && file);
+  const fileId = file.id;
 
-  useEffect(() => {
-    if (preview && preview.chatId !== chatId) ui.closePreview();
-  }, [chatId, preview, ui]);
-
-  useEffect(() => {
-    if (!preview || preview.chatId !== chatId || !file) return;
+  useLayoutEffect(() => {
     const controller = new AbortController();
     let objectUrl: string | undefined;
-    void actions.loadFile(chatId, preview.messageId, file.id, true, controller.signal).then((content) => {
+    void actions.loadFile(chatId, messageId, fileId, true, controller.signal).then((content) => {
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(content);
       setUrl(objectUrl);
@@ -290,21 +316,17 @@ function ImageViewer({ chatId }: { chatId: string }) {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [actions, attempt, chatId, file, preview]);
+  }, [actions, attempt, chatId, fileId, messageId]);
 
-  useEffect(() => {
-    if (preview?.chatId === chatId && !current) ui.closePreview();
-  }, [chatId, current, preview, ui]);
-
-  useEffect(() => () => downloadRequest.current?.abort(), []);
+  useLayoutEffect(() => () => downloadRequest.current?.abort(), []);
 
   async function download() {
-    if (!preview || !file || downloading) return;
+    if (downloadRequest.current) return;
     const request = new AbortController();
     downloadRequest.current = request;
     setDownloading(true);
     try {
-      const content = await actions.loadFile(chatId, preview.messageId, file.id, false, request.signal);
+      const content = await actions.loadFile(chatId, messageId, fileId, false, request.signal);
       if (request.signal.aborted) return;
       const anchor = document.createElement("a");
       const href = URL.createObjectURL(content);
@@ -315,19 +337,20 @@ function ImageViewer({ chatId }: { chatId: string }) {
     } catch {
       // Ошибка скачивания не закрывает просмотр и не блокирует историю.
     } finally {
+      downloadRequest.current = null;
       if (!request.signal.aborted) setDownloading(false);
     }
   }
 
   function close() {
-    const key = preview ? `${preview.chatId}/${preview.messageId}/${preview.fileId}` : "";
+    const key = `${chatId}/${messageId}/${fileId}`;
+    downloadRequest.current?.abort();
     ui.closePreview();
     requestAnimationFrame(() => {
       document.querySelector<HTMLElement>(`[data-preview-id="${key}"]`)?.focus();
     });
   }
 
-  if (!active || !file) return null;
   return (
     <Sheet open onOpenChange={(open) => { if (!open) close(); }} title={file.filename} description="Просмотр изображения">
       <div className="grid gap-3" data-testid="image-viewer">
@@ -358,7 +381,7 @@ export function Timeline({ chatId }: { chatId: string }) {
   const receiptActions = useReceiptActions();
   const messages = useMessageActions();
   const scroller = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const anchor = useRef<ReadonlyMap<string, number> | null>(null);
   const followTail = useRef(true);
   const knownIds = useRef<Set<string>>(new Set());
   const knownTail = useRef<string | null>(null);
@@ -366,6 +389,7 @@ export function Timeline({ chatId }: { chatId: string }) {
   const [atTail, setAtTail] = useState(true);
   const [newCount, setNewCount] = useState(0);
   const active = history.chatId === chatId;
+  const canLoadEarlier = active && history.hasEarlier && !history.paging;
   const rows = useMemo(
     () => groupMessages(active ? history.items : [], { viewerId: profileId, chatKind }),
     [active, chatKind, history.items, profileId],
@@ -373,18 +397,7 @@ export function Timeline({ chatId }: { chatId: string }) {
 
   function moveToAnchor() {
     const view = scroller.current;
-    const current = anchor.current;
-    if (!view || !current) return;
-    const row = view.querySelector<HTMLElement>(`[data-message-id="${current.id}"]`);
-    if (!row) {
-      const viewportTop = view.getBoundingClientRect().top;
-      const nearest = [...view.querySelectorAll<HTMLElement>("[data-message-id]")]
-        .find((candidate) => candidate.getBoundingClientRect().bottom > viewportTop);
-      const id = nearest?.dataset.messageId;
-      if (id) anchor.current = { id, top: nearest.getBoundingClientRect().top };
-      return;
-    }
-    view.scrollTop += row.getBoundingClientRect().top - current.top;
+    if (view && anchor.current) restoreRowOffset(view, anchor.current);
   }
 
   useLayoutEffect(() => {
@@ -465,15 +478,19 @@ export function Timeline({ chatId }: { chatId: string }) {
     if (next) {
       setNewCount(0);
       anchor.current = null;
-    } else {
-      anchor.current = firstVisibleRow(view.querySelectorAll<HTMLElement>("[data-message-id]"), view.getBoundingClientRect().top);
+      return;
     }
+    if (view.scrollTop < TAIL_THRESHOLD && history.status === "ready" && canLoadEarlier) {
+      loadEarlier();
+      return;
+    }
+    anchor.current = visibleRowOffsets(view);
   }
 
   function loadEarlier() {
     const view = scroller.current;
-    if (!view || !history.hasEarlier || history.paging) return;
-    anchor.current = firstVisibleRow(view.querySelectorAll<HTMLElement>("[data-message-id]"), view.getBoundingClientRect().top);
+    if (!view || !canLoadEarlier) return;
+    anchor.current = visibleRowOffsets(view);
     followTail.current = false;
     setAtTail(false);
     void messages.loadEarlier();
@@ -501,7 +518,7 @@ export function Timeline({ chatId }: { chatId: string }) {
             </div>
           )}
           <div
-            className="message-scroll flex-1 overflow-y-auto px-3 py-2"
+            className="message-scroll flex-1 overflow-y-auto px-3 py-2 [overflow-anchor:none]"
             ref={scroller}
             onScroll={onScroll}
             data-testid="message-scroll"

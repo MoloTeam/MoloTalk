@@ -29,8 +29,9 @@ export function createLongPress(options: LongPressOptions) {
 
   return {
     pointerDown(event: PressPoint) {
-      if (event.pointerType !== "touch" || !event.isPrimary) return;
+      if (event.pointerType !== "touch") return;
       cancel();
+      if (!event.isPrimary) return;
       start = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
       timer = setTimeout(() => {
         timer = undefined;
