@@ -8,6 +8,7 @@ import { LoginScreen } from "../features/access/LoginScreen";
 import { NotFoundScreen } from "../features/access/NotFoundScreen";
 import { ProfileScreen } from "../features/access/ProfileScreen";
 import { Composer } from "../features/composer/Composer";
+import { UnreadCount } from "../features/dialogs/DialogsScreen";
 import { PresenceLabel } from "../features/dialogs/PresenceLabel";
 import { Avatar } from "../features/access/Avatar";
 import { Timeline } from "../features/timeline/Timeline";
@@ -78,14 +79,14 @@ function AppLayout() {
   const chatting = location.pathname.startsWith("/chats");
   return (
     <ShellPanelProvider value={{ panel, openPanel, closePanel }}>
-      <div className="flex h-dvh min-h-0 flex-col overflow-hidden bg-base text-text">
+      <div className="safe-area flex h-dvh min-h-0 flex-col overflow-hidden bg-base text-text">
         <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-3">
           <NavLink to="/chats" className="truncate text-base font-semibold text-text no-underline">MoloTalk</NavLink>
           {session === "authenticated" ? <AccountMenu onProfile={openProfile} /> : null}
         </header>
-        <main className={chatting ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>
+        <main className={chatting ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>
           {sessionNotice ? (
-            <div className="border-b border-border bg-surface">
+            <div className="shrink-0 border-b border-border bg-surface">
               <p className="error m-0 px-4 py-3" role="alert">{sessionMessages[sessionNotice]}</p>
               {sessionNotice === "session_unavailable" ? (
                 <button type="button" className="mx-4 mb-3 text-sm underline" onClick={() => void actions.loadProfile()}>
@@ -124,7 +125,6 @@ function ChatScreen() {
   const messageActions = useMessageActions();
   const { openPanel, panel } = useShellPanel();
   const navigate = useNavigate();
-  const location = useLocation();
   const dialogCard = useAppSelector((state) => state.dialogCard);
   const dialogVersion = useAppSelector((state) => state.dialogVersion);
   const selected = useMemo(
@@ -145,15 +145,10 @@ function ChatScreen() {
     if (selectedId) return messageActions.open(selectedId);
   }, [selectedId, messageActions, dialogVersion]);
 
-  function backToList() {
-    if (location.key !== "default") navigate(-1);
-    else navigate("/chats", { replace: true });
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-base">
       <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-2 sm:px-3">
-        <IconButton label="Назад к диалогам" className="md:hidden" onClick={backToList}>
+        <IconButton label="Назад к диалогам" className="md:hidden" onClick={() => navigate("/chats", { replace: true })}>
           <ArrowLeft aria-hidden="true" className="size-5" />
         </IconButton>
         {selected ? (
@@ -175,6 +170,7 @@ function ChatScreen() {
                 <PresenceLabel userId={selected.peerId} />
               ) : null}
             </div>
+            <UnreadCount chatId={selected.id} fallback={selected.unreadCount} />
             {selected.kind === "group" ? (
               <IconButton
                 label="Участники группы"

@@ -30,7 +30,7 @@ export function ChatsLayout() {
 
   return (
     <div
-      className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]"
+      className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(280px,340px)_minmax(0,1fr)]"
       data-testid="chats-layout"
       data-mobile={mobile}
     >

@@ -13,7 +13,7 @@ async function context(browser: Browser, baseURL: string, viewport?: { width: nu
     baseURL,
     ignoreHTTPSErrors: true,
     serviceWorkers: "block",
-    ...(viewport ? { viewport, hasTouch: viewport.width < 768 } : {}),
+    ...(viewport ? { viewport, hasTouch: true, isMobile: true } : {}),
   });
 }
 
@@ -46,6 +46,9 @@ test("responsive shell keeps list state and supports mobile panels", async ({ br
       if (request.url().endsWith("/molotalk.v1.ChatService/ListChats")) listCalls += 1;
     });
     await expect(dialogs.search).toBeVisible();
+    await expect(dialogs.search).toHaveCSS("font-size", "16px");
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /viewport-fit=cover/u);
+    await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /interactive-widget=resizes-content/u);
     const initialListCalls = listCalls;
 
     await dialogs.openPeer(peer.name, peer.username);
@@ -74,6 +77,29 @@ test("responsive shell keeps list state and supports mobile panels", async ({ br
 
     await page.setViewportSize({ width: 390, height: 844 });
     const chat = new ChatPage(page);
+    const shell = new ShellPage(page);
+    const devtools = await ownerContext.newCDPSession(page);
+    await devtools.send("Emulation.setSafeAreaInsetsOverride", {
+      insets: { top: 24, right: 12, bottom: 20, left: 12 },
+    });
+    await expect.poll(() => page.evaluate(() => {
+      const app = document.querySelector("#root > div");
+      if (!app) return null;
+      const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(app);
+      return [paddingTop, paddingRight, paddingBottom, paddingLeft];
+    })).toEqual(["24px", "12px", "20px", "12px"]);
+
+    await page.route("**/molotalk.v1.AuthService/Logout", (route) => route.abort(), { times: 1 });
+    await shell.openAccount();
+    await page.getByRole("menuitem", { name: "Выйти" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Не удалось завершить сеанс. Попробуйте выйти ещё раз.");
+    await expect.poll(() => page.getByRole("form", { name: "Редактор" }).evaluate((editor) =>
+      (window.visualViewport?.height ?? window.innerHeight) - editor.getBoundingClientRect().bottom,
+    )).toBeGreaterThanOrEqual(20);
+    await expect(page.getByRole("textbox", { name: "Текст сообщения" })).toHaveCSS("font-size", "16px");
+
+    await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+    await devtools.detach();
     await chat.backToList();
     await expect(dialogs.list).toBeVisible();
     await dialogs.search.fill(peer.username);
@@ -86,7 +112,6 @@ test("responsive shell keeps list state and supports mobile panels", async ({ br
     await chat.backToList();
     await expect(dialogs.search).toHaveValue(peer.username);
 
-    const shell = new ShellPage(page);
     await shell.accountMenu.tap();
     await page.getByRole("menuitem", { name: "Профиль" }).click();
     await expect(shell.profilePanel).toBeVisible();

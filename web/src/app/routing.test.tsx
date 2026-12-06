@@ -23,7 +23,7 @@ function Location() {
   return <output aria-label="Current path">{useLocation().pathname}</output>;
 }
 
-function renderAt(path: string, options: CreateAppOptions = {}) {
+function renderAt(path: string | string[], options: CreateAppOptions = {}) {
   const app = createApp({
     api: authApi(),
     socket: { connect: () => () => {} },
@@ -39,7 +39,7 @@ function renderAt(path: string, options: CreateAppOptions = {}) {
   });
   render(
     <AppProvider app={app}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={typeof path === "string" ? [path] : path}>
         <AppRoutes />
         <Location />
       </MemoryRouter>
@@ -209,6 +209,35 @@ describe("routes", () => {
     });
     expect(await screen.findByText("Диалог недоступен.")).toBeDefined();
     expect(screen.queryByRole("region", { name: "История и статусы" })).toBeNull();
+  });
+
+  it.each([
+    { scenario: "a direct link", entries: [`/chats/${chatId}`] },
+    { scenario: "switching between chats", entries: ["/chats", "/chats/01ARZ3NDEKTSV4RRFFQ69G5FA5", `/chats/${chatId}`] },
+  ])("returns to the list after $scenario", async ({ entries }) => {
+    renderAt(entries, { session: sharedSession(ready()).tab() });
+    await screen.findByRole("heading", { name: "Bob" });
+    fireEvent.click(screen.getByRole("button", { name: "Назад к диалогам" }));
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe("/chats"));
+  });
+
+  it("shows the initial unread count in the open chat and updates it from the store", async () => {
+    const app = renderAt(`/chats/${chatId}`, {
+      session: sharedSession(ready()).tab(),
+      dialogApi: {
+        ...dialogApi,
+        getChat: async (id) => ({ id, title: "Bob", kind: "direct", unreadCount: 100 }),
+      },
+    });
+    const title = await screen.findByRole("heading", { name: "Bob" });
+    const header = within(title.closest("header")!);
+    expect(header.getByLabelText("Непрочитанные сообщения: 100").textContent).toBe("99+");
+
+    act(() => app.store.update({ unreadCounts: { [chatId]: 2 } }));
+    expect(header.getByLabelText("Непрочитанные сообщения: 2").textContent).toBe("2");
+
+    act(() => app.store.update({ unreadCounts: { [chatId]: 0 } }));
+    expect(header.queryByLabelText(/^Непрочитанные сообщения/u)).toBeNull();
   });
 
   it("keeps the edit draft at a conflict and lets the author retry with the saved revision", async () => {

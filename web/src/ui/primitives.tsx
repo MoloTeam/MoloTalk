@@ -60,7 +60,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cn(
-        "min-h-10 w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text",
+        "min-h-10 w-full min-w-0 rounded-md border border-border bg-surface px-3 py-2 text-base text-text md:text-sm",
         "placeholder:text-subtle focus-visible:border-focus",
         className,
       )}
@@ -107,7 +107,7 @@ export function Sheet({
         <Dialog.Content
           data-testid="shell-panel"
           className={cn(
-            "fixed z-50 flex flex-col border-border bg-surface text-text shadow-panel outline-none",
+            "safe-area fixed z-50 flex flex-col border-border bg-surface text-text shadow-panel outline-none",
             "inset-y-0 right-0 w-full max-w-sm border-l",
             "max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:h-[85dvh] max-md:max-w-none max-md:rounded-t-2xl max-md:border-l-0 max-md:border-t",
           )}
