@@ -98,7 +98,7 @@ export function Composer({ chatId }: { chatId: string }) {
         disabled={sending || !available}
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="composer-files-label text-sm">
+        <label className="inline-flex cursor-pointer items-center gap-1 text-sm underline">
           Прикрепить файлы
           <input type="file" multiple accept={MESSAGE_FILE_ACCEPT} aria-label="Прикрепить файлы"
             className="sr-only"
@@ -107,8 +107,8 @@ export function Composer({ chatId }: { chatId: string }) {
               event.target.value = "";
             }} />
         </label>
-        {tooLong && <p className="error text-xs" role="alert">Максимум 4096 символов.</p>}
-        {failed && <p className="error text-xs" role="status">Не отправлено</p>}
+        {tooLong && <p className="text-xs text-error" role="alert">Максимум 4096 символов.</p>}
+        {failed && <p className="text-xs text-error" role="status">Не отправлено</p>}
         <button type="submit" data-testid="composer-send" className="ml-auto inline-flex min-h-9 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-contrast disabled:opacity-50"
           disabled={!sendable}>
           {sending ? "Отправляем…" : failed ? "Повторить отправку" : "Отправить"}
@@ -135,7 +135,7 @@ export function Composer({ chatId }: { chatId: string }) {
           ))}
         </ul>
       ) : null}
-      {draft?.fileError && <p className="error mt-1 text-xs" role="alert">{fileErrors[draft.fileError]}</p>}
+      {draft?.fileError && <p className="mt-1 text-xs text-error" role="alert">{fileErrors[draft.fileError]}</p>}
     </form>
   );
 }

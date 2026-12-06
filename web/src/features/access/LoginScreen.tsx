@@ -3,14 +3,17 @@ import { useRef, useState, type FormEvent } from "react";
 import { useAppActions } from "../../app/AppProvider";
 import { AuthError } from "../../sync/authError";
 import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
+import { Button } from "../../ui/primitives";
+import { FieldError, PasswordField, TextField } from "./AuthFields";
 
 type Mode = "login" | "register";
+type Field = "identifier" | "email" | "password" | "confirmation";
 
 const usernameFormat = "От 3 до 32 символов. Начните с латинской буквы. Далее допустимы латинские буквы, цифры и подчёркивание.";
 const emailFormat = "Введите корректный e-mail.";
 
 interface FormError {
-  field?: "identifier" | "email" | "password";
+  field?: Field;
   messages: string[];
 }
 
@@ -46,20 +49,32 @@ export function LoginScreen() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<FormError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
   const inFlight = useRef(false);
   const registering = mode === "register";
   const filled = Boolean(identifier.trim() && password
-    && (!registering || (displayName.trim() && email.trim())));
+    && (!registering || (displayName.trim() && email.trim() && confirmation.length > 0)));
   const heading = registering ? "Регистрация" : "Вход";
+
+  function clearError() {
+    setError(null);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!filled || inFlight.current) {
+    if (registering && !confirmation) {
+      setError({ field: "confirmation", messages: ["Повторите пароль."] });
       return;
     }
+    if (!filled || inFlight.current) return;
     if (registering) {
+      if (password !== confirmation) {
+        setError({ field: "confirmation", messages: ["Пароли не совпадают."] });
+        return;
+      }
       if (!/^[A-Za-z][A-Za-z0-9_]{2,31}$/.test(identifier.trim())) {
         setError({ field: "identifier", messages: [usernameFormat] });
         return;
@@ -86,9 +101,11 @@ export function LoginScreen() {
         await actions.login({ identifier, password });
       }
       setPassword("");
+      setConfirmation("");
       setEmail("");
-    } catch (error) {
-      setError(formError(error, mode));
+      setFormVersion((version) => version + 1);
+    } catch (failure) {
+      setError(formError(failure, mode));
     } finally {
       inFlight.current = false;
       setSubmitting(false);
@@ -101,92 +118,95 @@ export function LoginScreen() {
     setIdentifier("");
     setEmail("");
     setPassword("");
+    setConfirmation("");
     setError(null);
+    setFormVersion((version) => version + 1);
   }
 
   return (
-    <section className="screen auth-screen" aria-labelledby="auth-heading">
-      <h1 id="auth-heading">{heading}</h1>
-      <form
-        className="auth-form"
-        aria-label={heading}
-        aria-busy={submitting}
-        noValidate
-        onSubmit={(event) => void submit(event)}
-      >
-        {registering ? (
-          <label>
-            Отображаемое имя
-            <input
-              name="displayName"
-              autoComplete="nickname"
-              required
-              disabled={submitting}
+    <section className="mx-auto w-full max-w-md p-4 sm:py-10" aria-labelledby="auth-heading">
+      <div className="rounded-lg border border-border bg-surface p-5 shadow-panel sm:p-6">
+        <h1 id="auth-heading" className="text-xl font-semibold">{heading}</h1>
+        <p className="mt-1 text-sm text-muted">
+          {registering ? "Создайте аккаунт MoloTalk." : "Войдите, чтобы продолжить переписку."}
+        </p>
+        <form
+          key={`${mode}-${formVersion}`}
+          className="mt-5 grid min-w-0 gap-4"
+          aria-label={heading}
+          aria-busy={submitting}
+          noValidate
+          onSubmit={(event) => void submit(event)}
+        >
+          {registering ? (
+            <TextField
+              id="displayName"
+              label="Отображаемое имя"
               value={displayName}
-              onChange={(event) => { setDisplayName(event.target.value); setError(null); }}
-            />
-          </label>
-        ) : null}
-        <label>
-          {registering ? "Username" : "Username или e-mail"}
-          <input
-            name="identifier"
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            disabled={submitting}
-            value={identifier}
-            aria-invalid={error?.field === "identifier"}
-            aria-describedby={error?.field === "identifier" ? "auth-error" : registering ? "username-format" : undefined}
-            onChange={(event) => { setIdentifier(event.target.value); setError(null); }}
-          />
-        </label>
-        {registering && error?.field !== "identifier" ? (
-          <small className="hint" id="username-format">{usernameFormat}</small>
-        ) : null}
-        {registering ? (
-          <label>
-            E-mail
-            <input
-              type="email"
-              name="email"
-              autoComplete="email"
-              required
+              autoComplete="nickname"
               disabled={submitting}
-              value={email}
-              aria-invalid={error?.field === "email"}
-              aria-describedby={error?.field === "email" ? "auth-error" : undefined}
-              onChange={(event) => { setEmail(event.target.value); setError(null); }}
+              onChange={(value) => { setDisplayName(value); clearError(); }}
             />
-          </label>
-        ) : null}
-        <label>
-          Пароль
-          <input
-            type="password"
-            name="password"
-            autoComplete={registering ? "new-password" : "current-password"}
-            required
+          ) : null}
+          <TextField
+            id="identifier"
+            label={registering ? "Username" : "Username или e-mail"}
+            value={identifier}
+            autoComplete="username"
             disabled={submitting}
-            value={password}
-            aria-invalid={error?.field === "password"}
-            aria-describedby={error?.field === "password" ? "auth-error" : undefined}
-            onChange={(event) => { setPassword(event.target.value); setError(null); }}
+            error={error?.field === "identifier" ? error.messages : undefined}
+            hint={registering && error?.field !== "identifier" ? usernameFormat : undefined}
+            onChange={(value) => { setIdentifier(value); clearError(); }}
           />
-        </label>
-        {error ? (
-          <div id="auth-error" className="error" role="alert">
-            {error.messages.map((message) => <p key={message}>{message}</p>)}
-          </div>
-        ) : null}
-        <button type="submit" disabled={!filled || submitting}>
-          {registering ? "Зарегистрироваться" : "Войти"}
-        </button>
-      </form>
-      <button className="auth-mode" type="button" disabled={submitting} onClick={switchMode}>
-        {registering ? "Ко входу" : "Создать аккаунт"}
-      </button>
+          {registering ? (
+            <TextField
+              id="email"
+              label="E-mail"
+              type="email"
+              value={email}
+              autoComplete="email"
+              disabled={submitting}
+              error={error?.field === "email" ? error.messages : undefined}
+              onChange={(value) => { setEmail(value); clearError(); }}
+            />
+          ) : null}
+          <PasswordField
+            key={`password-${formVersion}`}
+            id="password"
+            label="Пароль"
+            value={password}
+            autoComplete={registering ? "new-password" : "current-password"}
+            disabled={submitting}
+            error={error?.field === "password" ? error.messages : undefined}
+            onChange={(value) => { setPassword(value); clearError(); }}
+          />
+          {registering ? (
+            <PasswordField
+              key={`confirmation-${formVersion}`}
+              id="confirmation"
+              label="Повторите пароль"
+              visibilityTarget="подтверждение пароля"
+              value={confirmation}
+              autoComplete="new-password"
+              disabled={submitting}
+              error={error?.field === "confirmation" ? error.messages : undefined}
+              onChange={(value) => { setConfirmation(value); clearError(); }}
+            />
+          ) : null}
+          {error && !error.field ? <FieldError id="auth-error" messages={error.messages} /> : null}
+          <Button type="submit" className="w-full" disabled={!filled || submitting}>
+            {registering ? "Зарегистрироваться" : "Войти"}
+          </Button>
+        </form>
+        <Button
+          className="mt-3 w-full"
+          variant="ghost"
+          disabled={submitting}
+          onClick={switchMode}
+        >
+          {registering ? "Ко входу" : "Создать аккаунт"}
+        </Button>
+      </div>
     </section>
   );
 }

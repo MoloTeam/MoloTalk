@@ -5,6 +5,8 @@ import { randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
+import { registerAccount } from "./pages/auth.ts";
+import { testContext } from "./pages/context.ts";
 import { ChatPage, DialogsPage, ShellPage } from "./pages/shell.ts";
 
 const chatPath = /\/chats\/[0-9A-HJKMNP-TV-Z]{26}$/u;
@@ -22,22 +24,11 @@ function account(role: string) {
 }
 
 async function localContext(browser: Browser, baseURL: string, mediaOrigin?: string) {
-  const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, serviceWorkers: "block" });
-  await context.route("**/*", (route) => {
-    const origin = new URL(route.request().url()).origin;
-    return origin === baseURL || origin === mediaOrigin ? route.continue() : route.abort();
-  });
-  return context;
+  return testContext(browser, baseURL, mediaOrigin);
 }
 
 async function register(page: Page, user: ReturnType<typeof account>) {
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByLabel("Отображаемое имя").fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("E-mail", { exact: true }).fill(user.email);
-  await page.getByLabel("Пароль", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/chats$/u);
+  await registerAccount(page, user);
 }
 
 async function submitLogin(page: Page, username: string, password: string) {
@@ -115,7 +106,9 @@ async function retryFirstSend(page: Page) {
   await expect(page.getByTestId("message-list")).toContainText(firstMessage);
 }
 
-test("authenticated chat live delivery and reconnect", async ({ browser, baseURL }) => {
+test("authenticated chat live delivery and reconnect", {
+  annotation: { type: "report-scenario", description: "chat-live" },
+}, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const sender = account("alice");
   const recipient = account("bob");
@@ -204,7 +197,9 @@ async function imageFile(page: Page, mime: "image/png" | "image/jpeg", color: st
   return { name: mime === "image/png" ? "avatar.png" : "avatar.jpg", mimeType: mime, buffer: Buffer.from(image, "base64") };
 }
 
-test("message files recover after Chat and Media restart", async ({ browser, baseURL }) => {
+test("message files recover after Chat and Media restart", {
+  annotation: { type: "report-scenario", description: "message-files" },
+}, async ({ browser, baseURL }) => {
   test.setTimeout(125_000);
   const mediaOrigin = process.env.MOLOTALK_E2E_MEDIA_ORIGIN;
   const project = process.env.MOLOTALK_E2E_PROJECT;
@@ -293,6 +288,10 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
     });
 
     await test.step("attachment-group", async () => {
+      if (test.info().project.name === "mobile") {
+        await alice.getByRole("button", { name: "Назад к диалогам" }).click();
+        await expect(alice).toHaveURL(/\/chats$/u);
+      }
       await alice.getByRole("button", { name: "Новая группа" }).click();
       await alice.getByRole("textbox", { name: "Название группы" }).fill(title);
       await alice.getByRole("searchbox", { name: "Найти участника" }).fill("@" + guest.username);
@@ -334,7 +333,9 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
   }
 });
 
-test("avatar upload, replacement and other-tab reconciliation", async ({ browser, baseURL }) => {
+test("avatar upload, replacement and other-tab reconciliation", {
+  annotation: { type: "report-scenario", description: "avatar-reconciliation" },
+}, async ({ browser, baseURL }) => {
   test.setTimeout(155_000);
   const mediaOrigin = process.env.MOLOTALK_E2E_MEDIA_ORIGIN ?? "";
   if (!baseURL || !/^https:\/\/localhost:[0-9]+$/u.test(mediaOrigin) || mediaOrigin === baseURL) {
@@ -453,7 +454,9 @@ test("avatar upload, replacement and other-tab reconciliation", async ({ browser
   }
 });
 
-test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
+test("group roles, membership and reconnect", {
+  annotation: { type: "report-scenario", description: "group-lifecycle" },
+}, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const users = [account("owner"), account("admin"), account("guest")];
   const contexts = await Promise.all(users.map(() => localContext(browser, baseURL)));
@@ -555,7 +558,9 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
   }
 });
 
-test("presence survives a second tab, reconciles Redis loss and expires after Gateway crash", async ({ browser, baseURL }) => {
+test("presence survives a second tab, reconciles Redis loss and expires after Gateway crash", {
+  annotation: { type: "report-scenario", description: "presence-lifecycle" },
+}, async ({ browser, baseURL }) => {
   const project = process.env.MOLOTALK_E2E_PROJECT;
   const environment = process.env.MOLOTALK_E2E_ENV_FILE;
   if (!baseURL || !project || !/^molotalk-e2e-[a-z0-9]{8}$/u.test(project) || !environment) {
@@ -593,6 +598,10 @@ test("presence survives a second tab, reconciles Redis loss and expires after Ga
     await expect(second).toHaveURL(/\/chats$/u);
     await observe.bringToFront();
     await new DialogsPage(observe).openPeer(subject.name, subject.username);
+    if (test.info().project.name === "mobile") {
+      await observe.getByRole("button", { name: "Назад к диалогам" }).click();
+      await expect(observe).toHaveURL(/\/chats$/u);
+    }
     const row = observe.getByRole("listitem").filter({ has: observe.getByRole("link", { name: subject.name, exact: true }) });
     const status = row.getByTestId("dialog-presence");
     await expect(status).toHaveText("В сети");

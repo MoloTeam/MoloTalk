@@ -136,7 +136,7 @@ export function CreateGroup() {
 
   if (!open) return <button type="button" onClick={() => setOpen(true)}>Новая группа</button>;
   return (
-    <form className="group-form" aria-label="Создание группы" onSubmit={(event) => void submit(event)}>
+    <form className="grid min-w-0 gap-2 [overflow-wrap:anywhere]" aria-label="Создание группы" onSubmit={(event) => void submit(event)}>
       <label>
         Название группы
         <input value={name} onChange={(event) => setName(event.target.value)} maxLength={200} disabled={pending} />
@@ -153,7 +153,7 @@ export function CreateGroup() {
         </li>
       ))}</ul>}
       {error && <p role="alert">{error}</p>}
-      <div className="group-buttons">
+      <div className="flex flex-wrap gap-1.5">
         <button type="submit" disabled={!valid || pending}>Создать группу</button>
         <button type="button" disabled={pending} onClick={close}>Отмена</button>
       </div>
@@ -211,7 +211,7 @@ export function GroupMembers({ chat, embedded = false }: { chat: ChatSummary; em
         <li key={member.id}>
           <span><Avatar id={member.avatarAttachmentId} name={member.displayName} size="sm" />{userLabel(member)} · {roleLabels[member.role]}</span>
           {member.id !== userId && <PresenceLabel userId={member.id} />}
-          <div className="group-buttons">{controls(member)}</div>
+          <div className="flex flex-wrap gap-1.5">{controls(member)}</div>
         </li>
       ))}</ul>
       {canManage && (atLimit ? <p role="status">В группе может быть не больше 100 участников.</p>
@@ -223,9 +223,9 @@ export function GroupMembers({ chat, embedded = false }: { chat: ChatSummary; em
   );
 
   return embedded ? (
-    <div className="group-members">{body}</div>
+    <div className="grid min-w-0 gap-2 [overflow-wrap:anywhere]">{body}</div>
   ) : (
-    <details className="group-members">
+    <details className="grid min-w-0 gap-2 [overflow-wrap:anywhere]">
       <summary>Участники ({members.length})</summary>
       {body}
     </details>

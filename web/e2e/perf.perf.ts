@@ -8,6 +8,7 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
 import profile from "./perf-profile.json" with { type: "json" };
 import { newClientId } from "../src/sync/clientId";
+import { registerAccount } from "./pages/auth.ts";
 import { ChatPage, DialogsPage, dialogSelectors } from "./pages/shell.ts";
 
 type Scenario = keyof typeof profile.scenarios;
@@ -61,14 +62,7 @@ async function localContext(browser: Browser, baseURL: string) {
 }
 
 async function register(page: Page, user: Account) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByLabel("Отображаемое имя").fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("E-mail", { exact: true }).fill(user.email);
-  await page.getByLabel("Пароль", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/chats$/u);
+  await registerAccount(page, user);
 }
 
 async function login(page: Page, user: Account) {
