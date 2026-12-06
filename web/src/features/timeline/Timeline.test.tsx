@@ -88,12 +88,15 @@ it.each(["close", "revocation"] as const)("cancels a download on %s and ignores 
   const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const download = deferred<Blob>();
   let downloadSignal: AbortSignal | undefined;
+  let originalReads = 0;
   const app = createTestApp([{
     ...message("image"), attachmentsLinked: true,
     attachments: [{ id: "file", filename: "image.png", contentType: "image/png", sizeBytes: 40, hasThumbnail: true }],
   }]);
   app.messageActions.loadFile = async (_chatId, _messageId, _file, thumbnail, signal) => {
     if (thumbnail) return new Blob();
+    originalReads += 1;
+    if (originalReads === 1) return new Blob(["original image"], { type: "image/png" });
     downloadSignal = signal;
     return download.promise;
   };
@@ -101,7 +104,9 @@ it.each(["close", "revocation"] as const)("cancels a download on %s and ignores 
   fireEvent.click(await screen.findByRole("button", { name: "Открыть image.png" }));
   const dialog = await screen.findByRole("dialog", { name: "image.png" });
   await within(dialog).findByRole("img");
+  expect(originalReads).toBe(1);
   fireEvent.click(within(dialog).getByRole("button", { name: "Скачать" }));
+  expect(originalReads).toBe(2);
   expect(downloadSignal?.aborted).toBe(false);
 
   if (ending === "close") {
