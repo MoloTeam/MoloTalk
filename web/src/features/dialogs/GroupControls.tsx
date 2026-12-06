@@ -1,9 +1,9 @@
 import { PresenceLabel } from "./PresenceLabel";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Code, ConnectError } from "@connectrpc/connect";
 
-import { useAppState, useDialogActions } from "../../app/AppProvider";
+import { useAppSelector, useDialogActions } from "../../app/AppProvider";
 import type { ChatSummary, GroupMember, Profile } from "../../state/store";
 import { newClientId } from "../../sync/clientId";
 import type { GroupCommand } from "../../sync/ports";
@@ -58,7 +58,10 @@ function GroupUserPicker({ excluded, disabled, choose }: {
   }, [dialogs, searchable, term]);
 
   const current = searchable && result?.query === term ? result : null;
-  const users = current?.users.filter((user) => !excluded.has(user.id)) ?? [];
+  const users = useMemo(
+    () => current?.users.filter((user) => !excluded.has(user.id)) ?? [],
+    [current, excluded],
+  );
   return (
     <div className="dialog-search">
       <label>
@@ -87,7 +90,7 @@ function GroupUserPicker({ excluded, disabled, choose }: {
 }
 
 export function CreateGroup() {
-  const profile = useAppState().profile;
+  const profile = useAppSelector((state) => state.profile);
   const dialogs = useDialogActions();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -159,17 +162,17 @@ export function CreateGroup() {
 }
 
 export function GroupMembers({ chat }: { chat: ChatSummary }) {
-  const { profile, presence } = useAppState();
+  const profile = useAppSelector((state) => state.profile);
   const userId = profile?.id;
   const dialogs = useDialogActions();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const members = chat.members ?? [];
+  const members = useMemo(() => chat.members ?? [], [chat.members]);
   const actor = members.find(({ id }) => id === userId);
   const owner = actor?.role === "owner";
   const canManage = owner || actor?.role === "admin";
-  const excluded = new Set(members.map(({ id }) => id));
+  const excluded = useMemo(() => new Set(members.map(({ id }) => id)), [members]);
   const atLimit = members.length >= memberLimit;
 
   async function run(command: GroupCommand) {
@@ -208,7 +211,7 @@ export function GroupMembers({ chat }: { chat: ChatSummary }) {
       <ul aria-label="Участники группы">{members.map((member) => (
         <li key={member.id}>
           <span><Avatar id={member.avatarAttachmentId} name={member.displayName} />{userLabel(member)} · {roleLabels[member.role]}</span>
-          {member.id !== userId && <PresenceLabel status={presence[member.id]} />}
+          {member.id !== userId && <PresenceLabel userId={member.id} />}
           <div className="group-buttons">{controls(member)}</div>
         </li>
       ))}</ul>

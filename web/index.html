@@ -3,7 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f6f7" />
     <title>MoloTalk</title>
+    <script>
+      (() => {
+        const key = "molotalk.theme.v1";
+        const root = document.documentElement;
+        let preference = "system";
+        try {
+          const saved = localStorage.getItem(key);
+          if (saved === "system" || saved === "light" || saved === "dark") preference = saved;
+        } catch {
+          // Системный выбор используется, если чтение хранилища запрещено.
+        }
+        let systemLight = false;
+        try {
+          systemLight = window.matchMedia("(prefers-color-scheme: light)").matches;
+        } catch {
+          // Тёмный фон используется, если системное предпочтение недоступно.
+        }
+        const dark = preference === "dark" || (preference === "system" && !systemLight);
+        const background = dark ? "#121212" : "#f6f6f7";
+        root.classList.toggle("dark", dark);
+        root.style.backgroundColor = background;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", background);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,13 +1,23 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 
-import { useAppActions, useAppState, useDialogActions } from "../../app/AppProvider";
+import { useAppActions, useAppSelector, useDialogActions } from "../../app/AppProvider";
 import { PresenceLabel } from "./PresenceLabel";
 import { CreateGroup } from "./GroupControls";
 import { Avatar } from "../access/Avatar";
 
 export function DialogsScreen() {
-  const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts, presence } = useAppState();
+  const {
+    chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion,
+  } = useAppSelector(useShallow((state) => ({
+    chats: state.chats,
+    selectedChatId: state.selectedChatId,
+    dialogList: state.dialogList,
+    dialogSearch: state.dialogSearch,
+    directChatStatus: state.directChatStatus,
+    dialogVersion: state.dialogVersion,
+  })));
   const actions = useAppActions();
   const dialogActions = useDialogActions();
   const navigate = useNavigate();
@@ -86,8 +96,8 @@ export function DialogsScreen() {
                     {chat.kind === "direct" && <Avatar id={chat.avatarAttachmentId} name={chat.title} />}
                     {chat.title}
                   </Link>
-                  {chat.peerId && <PresenceLabel status={presence[chat.peerId]} />}
-                  <UnreadCount count={unreadCounts[chat.id] ?? chat.unreadCount} />
+                  {chat.peerId && <PresenceLabel userId={chat.peerId} />}
+                  <UnreadCount chatId={chat.id} fallback={chat.unreadCount} />
                 </li>
               ))}
             </ul>
@@ -104,6 +114,7 @@ export function DialogsScreen() {
 }
 
 
-export function UnreadCount({ count = 0 }: { count?: number }) {
+export function UnreadCount({ chatId, fallback = 0 }: { chatId: string; fallback?: number }) {
+  const count = useAppSelector((state) => state.unreadCounts[chatId] ?? fallback);
   return count > 0 ? <span className="unread-count" aria-label={`Непрочитанные сообщения: ${count}`}>{count}</span> : null;
 }

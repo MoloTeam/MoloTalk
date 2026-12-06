@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createStore, type AppState } from "./store";
+import { createStore, emptyHistory, type AppState, type ChatMessage } from "./store";
 
 describe("store", () => {
   it("keeps instances independent", () => {
@@ -55,5 +55,45 @@ describe("store", () => {
     store.update((state) => ({ selectedChatId: `${state.selectedChatId}-next` }));
 
     expect(store.getState().selectedChatId).toBe("a-next");
+  });
+
+  it("clones nested receipt summaries and does not retain the input objects", () => {
+    const message: ChatMessage = {
+      id: "m1", chatId: "chat", clientId: "client", authorId: "author", authorName: "Author",
+      revision: 1, deleted: false, createdAt: 1, receiptSummary: { recipients: 2, delivered: 1, read: 0 },
+    };
+    const initial: Partial<AppState> = {
+      receiptSummaries: { m1: { recipients: 2, delivered: 1, read: 0 } },
+      history: { ...emptyHistory("chat"), status: "ready", items: [message] },
+    };
+    const first = createStore(initial);
+    const second = createStore(initial);
+
+    expect(first.getState().receiptSummaries.m1).not.toBe(second.getState().receiptSummaries.m1);
+    expect(first.getState().history.items[0].receiptSummary)
+      .not.toBe(initial.history?.items[0].receiptSummary);
+
+    initial.receiptSummaries!.m1.read = 99;
+    message.receiptSummary!.read = 99;
+
+    expect(first.getState().receiptSummaries.m1.read).toBe(0);
+    expect(second.getState().receiptSummaries.m1.read).toBe(0);
+    expect(first.getState().history.items[0].receiptSummary?.read).toBe(0);
+    expect(second.getState().history.items[0].receiptSummary?.read).toBe(0);
+  });
+
+  it("delivers listeners in order with the current snapshot", () => {
+    const store = createStore({ error: null });
+    const seen: string[] = [];
+    const snapshots: Array<string | null> = [];
+    store.subscribe(() => seen.push("first"));
+    store.subscribe(() => seen.push("second"));
+    store.subscribe(() => snapshots.push(store.getState().error));
+
+    store.update({ error: "one" });
+    store.update({ error: "two" });
+
+    expect(seen).toEqual(["first", "second", "first", "second"]);
+    expect(snapshots).toEqual(["one", "two"]);
   });
 });

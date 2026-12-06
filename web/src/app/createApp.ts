@@ -1,6 +1,7 @@
 import { createConnectTransport } from "@connectrpc/connect-web";
 
 import { createStore, type AppState, type Store } from "../state/store";
+import { createUiStore, type UiStore } from "../ui/uiStore";
 import { createActions, type AppActions } from "../sync/actions";
 import { createAuthSession } from "../sync/authSession";
 import { createAvatarActions, type AvatarActions } from "../sync/avatarActions";
@@ -18,6 +19,7 @@ import type { ApiPort, DialogApi, DialogSession, GatewaySession, GroupApi, Messa
 
 export interface AppInstance {
   store: Store;
+  ui: UiStore;
   actions: AppActions;
   dialogActions: DialogActions;
   messageActions: MessageActions;
@@ -45,6 +47,7 @@ export interface CreateAppOptions {
 // передаются подстановки, в браузере — производственные адаптеры.
 export function createApp(options: CreateAppOptions = {}): AppInstance {
   const store = createStore(options.initial);
+  const ui = createUiStore();
   const transport = createConnectTransport({ baseUrl: window.location.origin });
   const api = options.api ?? createConnectApi({ transport });
   const socket = options.socket ?? createGatewaySocket();
@@ -152,6 +155,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
 
   return {
     store,
+    ui,
     actions: {
       ...realtime,
       ...session.actions,

@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { useAppState, useMessageActions, useReceiptActions } from "../../app/AppProvider";
+import { useAppSelector, useMessageActions, useReceiptActions } from "../../app/AppProvider";
 import type { ChatMessage, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
 import { Avatar } from "../access/Avatar";
@@ -22,7 +22,8 @@ function statusLabel(summary: ReceiptSummary | undefined) {
   return "Отправлено";
 }
 
-function MessageRow({ item, own, summary }: { item: ChatMessage; own: boolean; summary?: ReceiptSummary }) {
+function MessageRow({ item, own }: { item: ChatMessage; own: boolean }) {
+  const summary = useAppSelector((state) => own ? state.receiptSummaries[item.id] : undefined);
   const messages = useMessageActions();
   const [draft, setDraft] = useState<EditDraft>();
   const [pending, setPending] = useState(false);
@@ -96,15 +97,18 @@ function MessageRow({ item, own, summary }: { item: ChatMessage; own: boolean; s
 }
 
 export function Timeline({ chatId }: { chatId: string }) {
-  const { history, profile, receiptSummaries } = useAppState();
+  const history = useAppSelector((state) => state.history);
+  const profileId = useAppSelector((state) => state.profile?.id);
   const receiptActions = useReceiptActions();
   const messages = useMessageActions();
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const followTail = useRef(true);
   const active = history.chatId === chatId;
-  const visible = active ? history.items.filter((item) => !item.deleted) : [];
-
+  const visible = useMemo(
+    () => (active ? history.items.filter((item) => !item.deleted) : []),
+    [active, history.items],
+  );
   useLayoutEffect(() => {
     const view = scroller.current;
     if (!view || history.paging) return;
@@ -120,7 +124,7 @@ export function Timeline({ chatId }: { chatId: string }) {
 
   useEffect(() => {
     const viewport = scroller.current;
-    const actor = profile?.id;
+    const actor = profileId;
     if (!active || !viewport || !actor || typeof IntersectionObserver === "undefined") return;
     const incoming = new Set(history.items.filter((item) => !item.deleted && item.authorId !== actor).map((item) => item.id));
     const inView = new Set<string>();
@@ -143,7 +147,7 @@ export function Timeline({ chatId }: { chatId: string }) {
       document.removeEventListener("visibilitychange", report);
       receiptActions.setVisible(chatId, []);
     };
-  }, [active, chatId, history.items, profile?.id, receiptActions]);
+  }, [active, chatId, history.items, profileId, receiptActions]);
 
   function loadEarlier() {
     const view = scroller.current;
@@ -176,8 +180,7 @@ export function Timeline({ chatId }: { chatId: string }) {
             {active && history.status === "ready" && visible.length === 0 ? <p>В этом диалоге пока нет сообщений.</p> : null}
             <ol className="message-list">
               {visible.map((item) => (
-                <MessageRow key={item.id} item={item} own={item.authorId === profile?.id}
-                  summary={receiptSummaries[item.id]} />
+                <MessageRow key={item.id} item={item} own={item.authorId === profileId} />
               ))}
             </ol>
           </div>
