@@ -6,7 +6,7 @@ import { AppProvider } from "./app/AppProvider";
 import { AppRoutes } from "./app/App";
 import { createApp } from "./app/createApp";
 import { bindDocumentTheme } from "./ui/theme";
-import "./styles.css";
+import "./index.css";
 
 const app = createApp();
 const container = document.getElementById("root");

@@ -163,15 +163,17 @@ export function Timeline({ chatId }: { chatId: string }) {
   }
 
   return (
-    <section className="timeline" aria-label="История и статусы">
+    <section className="timeline flex min-h-0 flex-1 flex-col" aria-label="История и статусы">
       {active && history.status === "unavailable" ? (
-        <p role="status">История недоступна.</p>
+        <p role="status" className="p-4 text-muted">История недоступна.</p>
       ) : (
         <>
           {active && history.hasEarlier && (
-            <button type="button" disabled={history.paging} onClick={loadEarlier}>Загрузить более ранние сообщения</button>
+            <div className="shrink-0 px-3 pt-3">
+              <button type="button" className="text-sm underline" disabled={history.paging} onClick={loadEarlier}>Загрузить более ранние сообщения</button>
+            </div>
           )}
-          <div className="message-scroll" ref={scroller} onScroll={(event) => {
+          <div className="message-scroll flex-1" ref={scroller} onScroll={(event) => {
             const view = event.currentTarget;
             followTail.current = view.scrollHeight - view.clientHeight - view.scrollTop < 48;
             if (view.scrollTop < 48 && !followTail.current) loadEarlier();
@@ -185,9 +187,9 @@ export function Timeline({ chatId }: { chatId: string }) {
             </ol>
           </div>
           {active && history.status === "error" && (
-            <div role="alert">
+            <div role="alert" className="shrink-0 p-3 text-error">
               Историю не удалось загрузить.{" "}
-              <button type="button" onClick={() => void messages.refresh()}>Повторить</button>
+              <button type="button" className="underline" onClick={() => void messages.refresh()}>Повторить</button>
             </div>
           )}
         </>

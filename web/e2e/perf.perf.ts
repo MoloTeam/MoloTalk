@@ -8,6 +8,7 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
 import profile from "./perf-profile.json" with { type: "json" };
 import { newClientId } from "../src/sync/clientId";
+import { ChatPage, DialogsPage, dialogSelectors } from "./pages/shell.ts";
 
 type Scenario = keyof typeof profile.scenarios;
 type Bounds = readonly [earliest: number, latest: number];
@@ -26,8 +27,8 @@ type Account = ReturnType<typeof account>;
 
 const routePattern = /\/chats\/[0-9A-HJKMNP-TV-Z]{26}$/u;
 const history = ".message-list > li[data-message-id]";
-const heading = '[aria-label="Открытый диалог"] h2';
-const groupMembers = "ul[aria-label='Участники группы'] > li";
+const heading = '[data-testid="chat-title"]';
+const groupMembers = '[data-testid="group-members"] > li';
 const samplesPath = process.env.MOLOTALK_PERF_SAMPLES!;
 const now = () => performance.timeOrigin + performance.now();
 const watchClocks = new WeakMap<Page, Bounds>();
@@ -79,9 +80,7 @@ async function login(page: Page, user: Account) {
 }
 
 async function openDialog(page: Page, peer: Account) {
-  await page.getByRole("searchbox", { name: "Найти собеседника" }).fill(peer.username);
-  await page.getByRole("button", { name: peer.name + " (@" + peer.username + ")" }).click();
-  await expect(page).toHaveURL(routePattern);
+  await new DialogsPage(page).openPeer(peer.name, peer.username);
   return new URL(page.url()).pathname;
 }
 
@@ -289,7 +288,7 @@ test("profile", async ({ browser, baseURL }) => {
     await expect.poll(ready).toBeGreaterThan(0);
     await expect(observer.locator(heading)).toContainText(author.name);
     await editor.goto("/profile");
-    const avatar = observer.locator(heading + " img.avatar");
+    const avatar = observer.locator('[data-testid="chat-avatar"] img');
     for (let index = -profile.warmup; index < profile.samples; index++) {
       const name = "q7-profile-" + index;
       await editor.getByLabel("Отображаемое имя").fill(name);
@@ -309,7 +308,7 @@ test("profile", async ({ browser, baseURL }) => {
         name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64"),
       });
       await measure("profile_avatar", index, editor.getByRole("button", { name: "Сохранить аватар" }),
-        "CompleteUpload", [[observer, { selector: heading + " img.avatar", previousImage: old }]]);
+        "CompleteUpload", [[observer, { selector: '[data-testid="chat-avatar"] img', previousImage: old }]]);
     }
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
@@ -331,7 +330,6 @@ test("group", async ({ browser, baseURL }) => {
     for (const getReady of ready) await expect.poll(getReady).toBeGreaterThan(0);
     const picker = editor.getByRole("searchbox", { name: "Найти участника" });
     const invite = (user: Account) => editor.getByRole("button", { name: "Добавить " + user.name + " (@" + user.username + ")" });
-    const details = (page: Page) => page.getByText(/^Участники \(\d+\)$/u);
     await editor.getByRole("button", { name: "Новая группа" }).click();
     await editor.getByRole("textbox", { name: "Название группы" }).fill(title);
     await picker.fill("@" + member.username);
@@ -339,8 +337,8 @@ test("group", async ({ browser, baseURL }) => {
     await editor.getByRole("button", { name: "Создать группу" }).click();
     await expect(editor).toHaveURL(routePattern);
     await observer.getByRole("link", { name: new RegExp(title, "u") }).click();
-    await details(editor).click();
-    await details(observer).click();
+    await new ChatPage(editor).openMembers();
+    await new ChatPage(observer).openMembers();
     const entry = editor.locator(groupMembers).filter({ hasText: "@" + guest.username });
     const guestRow = { selector: groupMembers, within: "@" + guest.username };
     for (let index = -profile.warmup; index < profile.samples; index++) {
@@ -349,7 +347,7 @@ test("group", async ({ browser, baseURL }) => {
         [editor, guestRow], [observer, guestRow], [arriving, { selector: "a", text: title }],
       ]);
       await arriving.getByRole("link", { name: new RegExp(title, "u") }).click();
-      await details(arriving).click();
+      await new ChatPage(arriving).openMembers();
       for (const [key, button, role] of [
         ["role_promote", "Назначить администратором", "· Администратор"],
         ["role_demote", "Снять роль администратора", "· Участник"],
@@ -429,7 +427,7 @@ async function visiblePresence(browser: Browser, baseURL: string, missEvents = f
   const actor = await localContext(browser, baseURL);
   const observe = await viewer.newPage();
   const first = await actor.newPage();
-  const path = 'ul[aria-label="Список диалогов"] .presence-label';
+  const path = dialogSelectors.presence;
   const online = { selector: path, text: "В сети" };
   const offline = { selector: path, text: "Не в сети" };
   if (missEvents) {

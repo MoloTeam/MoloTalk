@@ -19,7 +19,7 @@ export function Composer({ chatId }: { chatId: string }) {
   const tooLong = [...value].length > 4096;
 
   return (
-    <form className="composer" aria-label="Редактор" onSubmit={(event) => {
+    <form className="composer shrink-0 border-t border-border bg-surface p-3" aria-label="Редактор" onSubmit={(event) => {
       event.preventDefault();
       if (available) void actions.send(chatId);
     }}>

@@ -1,9 +1,10 @@
-import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useStore } from "zustand";
 
 import type { AppInstance } from "./createApp";
 import type { AppActions } from "../sync/actions";
 import type { AppState } from "../state/store";
+import type { ThemePreference, UiStore } from "../ui/uiStore";
 
 const AppContext = createContext<AppInstance | null>(null);
 
@@ -30,6 +31,15 @@ export function useAppSelector<T>(selector: (state: AppState) => T): T {
 
 export function useAppActions(): AppActions {
   return useApp().actions;
+}
+
+export function useAppUi(): UiStore {
+  return useApp().ui;
+}
+
+export function useThemePreference(): ThemePreference {
+  const ui = useAppUi();
+  return useSyncExternalStore(ui.subscribe, () => ui.getState().theme, () => ui.getState().theme);
 }
 
 export function useDialogActions() {

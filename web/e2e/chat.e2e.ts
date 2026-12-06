@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
+import { ChatPage, DialogsPage, ShellPage } from "./pages/shell.ts";
 
 const chatPath = /\/chats\/[0-9A-HJKMNP-TV-Z]{26}$/u;
 const historyPath = "**/molotalk.v1.ChatService/GetMessages";
@@ -46,8 +47,7 @@ async function submitLogin(page: Page, username: string, password: string) {
 }
 
 async function logout(page: Page) {
-  await page.getByRole("button", { name: "Выйти", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/u);
+  await new ShellPage(page).logout();
 }
 
 async function monitorChat(page: Page, profileChanged?: (at: number) => boolean) {
@@ -146,9 +146,7 @@ test("authenticated chat live delivery and reconnect", async ({ browser, baseURL
     });
 
     await test.step("live-delivery", async () => {
-      await alice.getByRole("searchbox", { name: "Найти собеседника" }).fill(recipient.username);
-      await alice.getByRole("button", { name: `${recipient.name} (@${recipient.username})` }).click();
-      await expect(alice).toHaveURL(chatPath);
+      await new DialogsPage(alice).openPeer(recipient.name, recipient.username);
       const dialog = new URL(alice.url()).pathname;
       await Promise.all([bob.goto(dialog), secondTab.goto(dialog)]);
       await expect.poll(online.readyCount).toBeGreaterThan(0);
@@ -230,9 +228,7 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
       await register(page as Page, user as typeof owner);
     }));
 
-    await alice.getByRole("searchbox", { name: "Найти собеседника" }).fill(guest.username);
-    await alice.getByRole("button", { name: `${guest.name} (@${guest.username})` }).click();
-    await expect(alice).toHaveURL(chatPath);
+    await new DialogsPage(alice).openPeer(guest.name, guest.username);
     const path = new URL(alice.url()).pathname;
     await bob.goto(path);
     await expect.poll(glive.readyCount).toBeGreaterThan(0);
@@ -317,7 +313,7 @@ test("message files recover after Chat and Media restart", async ({ browser, bas
       const issued = await bob.request.post(preparePath, { data, headers: guestHeaders });
       expect(issued.ok()).toBe(true);
       const old = (await issued.json()).url;
-      await alice.getByText("Участники (2)", { exact: true }).click();
+      await new ChatPage(alice).openMembers();
       const member = alice.getByRole("list", { name: "Участники группы" }).getByRole("listitem")
         .filter({ hasText: guest.name });
       await member.getByRole("button", { name: "Исключить" }).click();
@@ -358,7 +354,7 @@ test("avatar upload, replacement and other-tab reconciliation", async ({ browser
       return true;
     });
     const region = (page: Page) => page.getByRole("region", { name: "Открытый диалог" });
-    const avatar = (page: Page) => region(page).locator("h2 img.avatar");
+      const avatar = (page: Page) => new ChatPage(page).avatar;
     const input = owner.getByLabel("Изображение аватара");
     const submit = owner.getByRole("button", { name: "Сохранить аватар" });
 
@@ -367,9 +363,7 @@ test("avatar upload, replacement and other-tab reconciliation", async ({ browser
       await register(owner, author);
       await reader.goto("/login");
       await register(reader, viewer);
-      await owner.getByRole("searchbox", { name: "Найти собеседника" }).fill(viewer.username);
-      await owner.getByRole("button", { name: `${viewer.name} (@${viewer.username})` }).click();
-      await expect(owner).toHaveURL(chatPath);
+      await new DialogsPage(owner).openPeer(viewer.name, viewer.username);
       const path = new URL(owner.url()).pathname;
       await Promise.all([reader.goto(path), missed.goto(path)]);
       await expect.poll(live.readyCount).toBeGreaterThan(0);
@@ -486,9 +480,14 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
       await secondTab.goto(path);
       await expect.poll(interrupted.readyCount).toBeGreaterThan(0);
       await Promise.all([owner, admin, secondTab].map(async (page) => {
-        await page.getByText("Участники (2)", { exact: true }).click();
+        await new ChatPage(page).openMembers();
         await expect(entry(page, "admin")).toContainText("Участник");
       }));
+      await owner.goBack();
+      await expect(owner.getByRole("dialog", { name: "Участники группы" })).toHaveCount(0);
+      await expect(owner).toHaveURL(chatPath);
+      await expect(new ChatPage(owner).members).toBeFocused();
+      await new ChatPage(owner).openMembers();
       await expect(groupInput(admin)).toHaveCount(0);
     });
 
@@ -509,6 +508,7 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
         ...[owner, admin, secondTab].map((page) => expect(entry(page, "guest")).toBeVisible()),
         expect(guest.getByRole("link", { name: title })).toBeVisible(),
       ]);
+      await Promise.all([owner, admin, secondTab].map((page) => new ChatPage(page).closeMembers()));
     });
 
     await guest.getByRole("link", { name: title }).click();
@@ -519,6 +519,7 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
       const previousReady = interrupted.readyCount();
       await interrupted.disconnect();
       await test.step("group-removal", async () => {
+        await Promise.all([owner, admin, secondTab].map((page) => new ChatPage(page).openMembers()));
         await entry(admin, "guest").getByRole("button", { name: "Исключить" }).click();
         await Promise.all([
           expect(guest.getByRole("status").filter({ hasText: "Диалог недоступен." })).toBeVisible(),
@@ -527,6 +528,7 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
           expect(entry(owner, "guest")).toHaveCount(0),
           expect(entry(admin, "guest")).toHaveCount(0),
         ]);
+        await new ChatPage(admin).closeMembers();
       });
       await expect(entry(secondTab, "guest")).toHaveCount(1);
       interrupted.reconnect();
@@ -535,7 +537,9 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
 
       await owner.getByRole("button", { name: "Покинуть группу" }).click();
       await expect(owner).toHaveURL(/\/chats$/u);
+      await new ChatPage(admin).openMembers();
       await expect(entry(admin, "admin")).toContainText("Владелец");
+      await new ChatPage(admin).closeMembers();
       await admin.reload();
       await expect(admin).toHaveURL(new URL(path!, baseURL).href);
       await expect(message(admin, "Групповая история")).toHaveCount(1);
@@ -582,11 +586,9 @@ test("presence survives a second tab, reconciles Redis loss and expires after Ga
     await expect.poll(secondLive.readyCount).toBeGreaterThan(0);
     await expect(second).toHaveURL(/\/chats$/u);
     await observe.bringToFront();
-    await observe.getByRole("searchbox", { name: "Найти собеседника" }).fill(subject.username);
-    await observe.getByRole("button", { name: new RegExp(subject.username, "u") }).click();
-    await expect(observe).toHaveURL(chatPath);
+    await new DialogsPage(observe).openPeer(subject.name, subject.username);
     const row = observe.getByRole("listitem").filter({ has: observe.getByRole("link", { name: subject.name, exact: true }) });
-    const status = row.locator(".presence-label");
+    const status = row.getByTestId("dialog-presence");
     await expect(status).toHaveText("В сети");
 
     await test.step("one tab closes", async () => {

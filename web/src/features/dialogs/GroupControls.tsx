@@ -161,7 +161,7 @@ export function CreateGroup() {
   );
 }
 
-export function GroupMembers({ chat }: { chat: ChatSummary }) {
+export function GroupMembers({ chat, embedded = false }: { chat: ChatSummary; embedded?: boolean }) {
   const profile = useAppSelector((state) => state.profile);
   const userId = profile?.id;
   const dialogs = useDialogActions();
@@ -205,12 +205,11 @@ export function GroupMembers({ chat }: { chat: ChatSummary }) {
     );
   }
 
-  return (
-    <details className="group-members">
-      <summary>Участники ({members.length})</summary>
-      <ul aria-label="Участники группы">{members.map((member) => (
+  const body = (
+    <>
+      <ul aria-label="Участники группы" data-testid="group-members">{members.map((member) => (
         <li key={member.id}>
-          <span><Avatar id={member.avatarAttachmentId} name={member.displayName} />{userLabel(member)} · {roleLabels[member.role]}</span>
+          <span><Avatar id={member.avatarAttachmentId} name={member.displayName} size="sm" />{userLabel(member)} · {roleLabels[member.role]}</span>
           {member.id !== userId && <PresenceLabel userId={member.id} />}
           <div className="group-buttons">{controls(member)}</div>
         </li>
@@ -220,6 +219,15 @@ export function GroupMembers({ chat }: { chat: ChatSummary }) {
           choose={(user) => void run({ kind: "add", userId: user.id })} />)}
       {error && <p role="alert">{error}</p>}
       {actor && <button type="button" disabled={pending} onClick={() => void run({ kind: "leave" })}>Покинуть группу</button>}
+    </>
+  );
+
+  return embedded ? (
+    <div className="group-members">{body}</div>
+  ) : (
+    <details className="group-members">
+      <summary>Участники ({members.length})</summary>
+      {body}
     </details>
   );
 }

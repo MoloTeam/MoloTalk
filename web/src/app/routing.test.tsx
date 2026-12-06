@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -23,7 +23,7 @@ function Location() {
   return <output aria-label="Current path">{useLocation().pathname}</output>;
 }
 
-function renderAt(path: string, options: CreateAppOptions = {}) {
+function renderAt(path: string | string[], options: CreateAppOptions = {}) {
   const app = createApp({
     api: authApi(),
     socket: { connect: () => () => {} },
@@ -39,7 +39,7 @@ function renderAt(path: string, options: CreateAppOptions = {}) {
   });
   render(
     <AppProvider app={app}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={typeof path === "string" ? [path] : path}>
         <AppRoutes />
         <Location />
       </MemoryRouter>
@@ -211,6 +211,35 @@ describe("routes", () => {
     expect(screen.queryByRole("region", { name: "История и статусы" })).toBeNull();
   });
 
+  it.each([
+    { scenario: "a direct link", entries: [`/chats/${chatId}`] },
+    { scenario: "switching between chats", entries: ["/chats", "/chats/01ARZ3NDEKTSV4RRFFQ69G5FA5", `/chats/${chatId}`] },
+  ])("returns to the list after $scenario", async ({ entries }) => {
+    renderAt(entries, { session: sharedSession(ready()).tab() });
+    await screen.findByRole("heading", { name: "Bob" });
+    fireEvent.click(screen.getByRole("button", { name: "Назад к диалогам" }));
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe("/chats"));
+  });
+
+  it("shows the initial unread count in the open chat and updates it from the store", async () => {
+    const app = renderAt(`/chats/${chatId}`, {
+      session: sharedSession(ready()).tab(),
+      dialogApi: {
+        ...dialogApi,
+        getChat: async (id) => ({ id, title: "Bob", kind: "direct", unreadCount: 100 }),
+      },
+    });
+    const title = await screen.findByRole("heading", { name: "Bob" });
+    const header = within(title.closest("header")!);
+    expect(header.getByLabelText("Непрочитанные сообщения: 100").textContent).toBe("99+");
+
+    act(() => app.store.update({ unreadCounts: { [chatId]: 2 } }));
+    expect(header.getByLabelText("Непрочитанные сообщения: 2").textContent).toBe("2");
+
+    act(() => app.store.update({ unreadCounts: { [chatId]: 0 } }));
+    expect(header.queryByLabelText(/^Непрочитанные сообщения/u)).toBeNull();
+  });
+
   it("keeps the edit draft at a conflict and lets the author retry with the saved revision", async () => {
     const own = { id: "mine", chatId, clientId: "mine", authorId: testProfile.id, authorName: "Alice",
       revision: 1, text: "Начальный текст", deleted: false, createdAt: 10 };
@@ -271,7 +300,8 @@ describe("routes", () => {
     });
     await screen.findByRole("region", { name: "История и статусы" });
     act(() => app.actions.selectChat(chatId));
-    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Меню аккаунта" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Выйти" }));
 
     await screen.findByRole("heading", { name: "Вход" });
     expect(logout).toHaveBeenCalledExactlyOnceWith(testTokens.accessToken);
@@ -284,6 +314,37 @@ describe("routes", () => {
     renderAt("/unknown/path");
 
     expect(screen.getByRole("heading", { name: "Страница не найдена" })).toBeDefined();
+  });
+
+  it("keeps the mounted list, query and scroll route while opening a chat", async () => {
+    const listChats = vi.fn(async () => ({ chats: [{ id: chatId, title: "Bob", kind: "direct" as const }] }));
+    renderAt("/chats", {
+      session: sharedSession(ready()).tab(),
+      dialogApi: { ...dialogApi, listChats },
+    });
+    const link = await screen.findByRole("link", { name: "Bob" });
+    const callsBeforeRoute = listChats.mock.calls.length;
+    const search = screen.getByRole("searchbox", { name: "Найти собеседника" });
+    fireEvent.change(search, { target: { value: "Bob" } });
+    fireEvent.click(link);
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe(`/chats/${chatId}`));
+    expect(listChats).toHaveBeenCalledTimes(callsBeforeRoute);
+
+    fireEvent.click(screen.getByRole("button", { name: "Назад к диалогам" }));
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe("/chats"));
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Найти собеседника" }).value).toBe("Bob");
+    expect(listChats).toHaveBeenCalledTimes(callsBeforeRoute);
+  });
+
+  it("opens the profile panel and returns focus to the account trigger", async () => {
+    renderAt("/chats", { session: sharedSession(ready()).tab() });
+    const trigger = await screen.findByRole("button", { name: "Меню аккаунта" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Профиль" }));
+    const panel = await screen.findByRole("dialog", { name: "Профиль" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Закрыть панель" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Профиль" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });
 
@@ -413,9 +474,10 @@ describe("auth forms", () => {
     enter("Username или e-mail", "alice@example.test");
     enter("Пароль", "App#123");
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
-    fireEvent.click(await screen.findByRole("link", { name: "Профиль" }));
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Меню аккаунта" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Профиль" }));
 
-    expect(screen.getByText(/@alice/)).toBeDefined();
+    expect(await screen.findByText(/@alice/)).toBeDefined();
     expect(screen.queryByText(/alice@example\.test/)).toBeNull();
     expect(JSON.stringify(storage.read())).not.toContain("alice@example.test");
     expect(login).toHaveBeenCalledExactlyOnceWith({ identifier: "alice@example.test", password: "App#123" });
