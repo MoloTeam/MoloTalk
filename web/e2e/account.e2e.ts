@@ -36,7 +36,7 @@ test("registration rejects a mismatched confirmation in the selected browser mod
   }
 });
 
-test("profile theme supports keyboard selection and retains the preference", {
+test("account menu supports keyboard theme selection and retains the preference", {
   annotation: { type: "report-scenario", description: "account-theme-keyboard" },
 }, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
@@ -44,26 +44,29 @@ test("profile theme supports keyboard selection and retains the preference", {
   try {
     const page = await context.newPage();
     await new AuthPage(page).registerUser(account("theme"));
-    await page.goto("/profile");
+    const menu = page.getByRole("button", { name: "Меню аккаунта" });
+    const theme = page.getByRole("menuitem", { name: /^Тема/u });
+    const system = page.getByRole("menuitemradio", { name: "Системная" });
+    const light = page.getByRole("menuitemradio", { name: "Светлая" });
+    const dark = page.getByRole("menuitemradio", { name: "Тёмная" });
 
-    const theme = page.getByRole("radiogroup", { name: "Тема" });
-    const system = theme.getByRole("radio", { name: "Системная" });
-    const light = theme.getByRole("radio", { name: "Светлая" });
-    const dark = theme.getByRole("radio", { name: "Тёмная" });
-    await expect(system).toBeChecked();
-    await system.press("ArrowRight");
+    await menu.press("Enter");
+    await theme.press("ArrowRight");
+    await expect(system).toBeFocused();
+    await expect(system).toHaveAttribute("aria-checked", "true");
+    await page.keyboard.press("ArrowDown");
     await expect(light).toBeFocused();
-    await expect(light).toBeChecked();
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
     await expect(dark).toBeFocused();
-    await expect(dark).toBeChecked();
+    await page.keyboard.press("Enter");
     await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
-    await page.keyboard.press("Tab");
-    await expect(theme.locator(":focus")).toHaveCount(0);
+    await expect(menu).toBeFocused();
 
     await page.reload();
-    await expect(dark).toBeChecked();
     await expect(page.locator("html")).toHaveClass(/\bdark\b/u);
+    await menu.press("Enter");
+    await theme.press("ArrowRight");
+    await expect(dark).toHaveAttribute("aria-checked", "true");
   } finally {
     await context.close();
   }
@@ -95,7 +98,6 @@ test("profile avatar keeps a fixed circle and crops wide and high images", {
         return canvas.toDataURL("image/png").split(",")[1];
       }, [width, height]);
       await input.setInputFiles({ name, mimeType: "image/png", buffer: Buffer.from(base64, "base64") });
-      await page.getByRole("button", { name: "Сохранить аватар" }).click();
       const saved = page.getByRole("status").filter({ hasText: "Аватар сохранён." });
       await Promise.race([
         saved.waitFor({ state: "visible" }),

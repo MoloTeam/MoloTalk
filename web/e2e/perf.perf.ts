@@ -36,7 +36,7 @@ const watchClocks = new WeakMap<Page, Bounds>();
 
 interface PerfWindow extends Window {
   perfWatch?: Promise<number>;
-  perfClick?: number;
+  perfAction?: number;
 }
 
 function account(name: string) {
@@ -146,16 +146,20 @@ async function observed(page: Page) {
   return [stamp! + offsetLower, stamp! + offsetUpper] as const;
 }
 
-async function clickStamp(button: Locator) {
-  const [offsetLower, offsetUpper] = await clockOffset(button.page());
-  await button.evaluate((element) => {
-    element.addEventListener("click", () => {
-      (window as PerfWindow).perfClick = performance.timeOrigin + performance.now();
+async function actionStamp(target: Locator, event: "click" | "change", act: () => Promise<void>) {
+  const [offsetLower, offsetUpper] = await clockOffset(target.page());
+  await target.evaluate((element, event) => {
+    element.addEventListener(event, () => {
+      (window as PerfWindow).perfAction = performance.timeOrigin + performance.now();
     }, { capture: true, once: true });
-  });
-  await button.click();
-  const time = await button.page().evaluate(() => (window as PerfWindow).perfClick!);
+  }, event);
+  await act();
+  const time = await target.page().evaluate(() => (window as PerfWindow).perfAction!);
   return [time + offsetLower, time + offsetUpper] as const;
+}
+
+function clickStamp(button: Locator) {
+  return actionStamp(button, "click", () => button.click());
 }
 
 function rpc(page: Page, method: string) {
@@ -191,13 +195,14 @@ function after(key: Scenario, index: number, seen: Bounds, [start, end]: Bounds)
   record(key, index, Math.max(0, seen[0] - end - 2), Math.max(0, seen[1] - start + 2));
 }
 
-async function measure(key: Scenario, index: number, button: Locator, method: string, observers: Observer[]) {
-  await button.page().evaluate(() => performance.clearResourceTimings());
+async function measure(key: Scenario, index: number, control: Locator, method: string, observers: Observer[], change?: () => Promise<void>) {
+  const page = control.page();
+  await page.evaluate(() => performance.clearResourceTimings());
   await Promise.all(observers.map(([page, watcher]) => arm(page, watcher, 70_000)));
-  const response = rpc(button.page(), method);
-  const start = await clickStamp(button);
+  const response = rpc(page, method);
+  const start = await (change ? actionStamp(control, "change", change) : clickStamp(control));
   const seen = await Promise.all(observers.map(([page]) => observed(page)));
-  const bounds = await requestBounds(await response, button.page());
+  const bounds = await requestBounds(await response, page);
   after(key, index, [Math.max(...seen.map(([lower]) => lower)), Math.max(...seen.map(([, upper]) => upper))],
     [Math.min(start[0], bounds[0]), bounds[1]]);
 }
@@ -301,11 +306,12 @@ test("profile", async ({ browser, baseURL }) => {
         context.fillRect(0, 0, canvas.width, canvas.height);
         return canvas.toDataURL("image/png").split(",")[1];
       }, index);
-      await editor.getByLabel("Изображение аватара").setInputFiles({
+      const input = editor.getByLabel("Изображение аватара");
+      await expect(input).toBeEnabled();
+      await measure("profile_avatar", index, input, "CompleteUpload",
+        [[observer, { selector: '[data-testid="chat-avatar"] img', previousImage: old }]], () => input.setInputFiles({
         name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64"),
-      });
-      await measure("profile_avatar", index, editor.getByRole("button", { name: "Сохранить аватар" }),
-        "CompleteUpload", [[observer, { selector: '[data-testid="chat-avatar"] img', previousImage: old }]]);
+      }));
     }
   } finally {
     await Promise.all(contexts.map((context) => context.close()));

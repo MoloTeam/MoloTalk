@@ -14,6 +14,18 @@ const historyPath = "**/molotalk.v1.ChatService/GetMessages";
 const firstMessage = "Сообщение в две вкладки";
 const secondMessage = "Сообщение за время разрыва";
 
+function compose(...args: string[]) {
+  const project = process.env.MOLOTALK_E2E_PROJECT;
+  const environment = process.env.MOLOTALK_E2E_ENV_FILE;
+  if (!project || !/^molotalk-e2e-[a-z0-9]{8}$/u.test(project) || !environment) {
+    throw new Error("Missing isolated Compose project");
+  }
+  return promisify(execFile)("docker", [
+    "compose", "--project-directory", ".", "-p", project, "--env-file", environment,
+    "-f", "deploy/docker-compose.yml", "-f", "deploy/gateway.compose.yml", ...args,
+  ], { cwd: "..", timeout: 40_000 });
+}
+
 function account(role: string) {
   const username = `${role}_${randomBytes(6).toString("hex")}`;
   return {
@@ -362,9 +374,10 @@ test("avatar upload, replacement and other-tab reconciliation", {
       return true;
     });
     const region = (page: Page) => page.getByRole("region", { name: "Открытый диалог" });
-      const avatar = (page: Page) => new ChatPage(page).avatar;
+    const avatar = (page: Page) => new ChatPage(page).avatar;
     const input = owner.getByLabel("Изображение аватара");
-    const submit = owner.getByRole("button", { name: "Сохранить аватар" });
+    const retry = owner.getByRole("button", { name: "Повторить загрузку" });
+    const saved = owner.getByRole("status").filter({ hasText: "Аватар сохранён." });
 
     await test.step("avatar-setup", async () => {
       await owner.goto("/login");
@@ -402,10 +415,11 @@ test("avatar upload, replacement and other-tab reconciliation", {
 
     await test.step("avatar-upload", async () => {
       await input.setInputFiles(await imageFile(owner, "image/png", "#b22"));
-      await submit.click();
       await expect(owner.getByRole("alert")).toContainText("Попробуйте ещё раз.");
       expect(invalidSignature).toBe(true);
-      await submit.click();
+      await retry.click();
+      await expect(saved).toBeVisible();
+      await expect(retry).toHaveCount(0);
       await expect(owner.getByRole("img", { name: `Аватар ${author.name}` })).toBeVisible();
       await expect(avatar(reader)).toBeVisible();
       await expect(avatar(missed)).toBeVisible();
@@ -420,16 +434,17 @@ test("avatar upload, replacement and other-tab reconciliation", {
       drop = true;
       await test.step("avatar-commit-retry", async () => {
         await input.setInputFiles({ ...await imageFile(owner, "image/jpeg", "#26b"), name: "avatar-commit-fault.jpg" });
-        await submit.click();
         await expect(owner.getByRole("alert")).toContainText("Попробуйте ещё раз.");
         await expect(avatar(missed)).toHaveAttribute("src", earlier ?? "");
         expect(committedAt).toBe(previousCommit);
-        const saved = owner.getByRole("status").filter({ hasText: "Аватар сохранён." });
         await expect.poll(async () => {
-          if (await saved.isVisible()) return true;
-          if (await submit.isEnabled()) await submit.click();
-          return false;
+          const { stdout } = await compose("exec", "-T", "postgres", "sh", "-ec",
+            'PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"',
+            "avatar-fixture", "SELECT molotalk_e2e.avatar_retry_available()");
+          return stdout.trim() === "t";
         }, { intervals: [2_000, 5_000], timeout: 75_000 }).toBe(true);
+        await retry.click();
+        await expect(saved).toBeVisible();
       });
       await expect.poll(() => committedAt).toBeGreaterThan(previousCommit);
       await expect.poll(() => dropped).toBeGreaterThan(0);
@@ -564,15 +579,7 @@ test("group roles, membership and reconnect", {
 test("presence survives a second tab, reconciles Redis loss and expires after Gateway crash", {
   annotation: { type: "report-scenario", description: "presence-lifecycle" },
 }, async ({ browser, baseURL }) => {
-  const project = process.env.MOLOTALK_E2E_PROJECT;
-  const environment = process.env.MOLOTALK_E2E_ENV_FILE;
-  if (!baseURL || !project || !/^molotalk-e2e-[a-z0-9]{8}$/u.test(project) || !environment) {
-    throw new Error("Missing isolated Compose project");
-  }
-  const compose = (...args: string[]) => promisify(execFile)("docker", [
-    "compose", "--project-directory", ".", "-p", project, "--env-file", environment,
-    "-f", "deploy/docker-compose.yml", "-f", "deploy/gateway.compose.yml", ...args,
-  ], { cwd: "..", timeout: 40_000 });
+  if (!baseURL) throw new Error("Missing isolated Compose endpoint");
 
   const watcher = account("watcher");
   const subject = account("presence");

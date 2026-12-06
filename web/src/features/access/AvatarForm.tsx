@@ -3,7 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { Upload } from "lucide-react";
 import { useAvatarActions } from "../../app/AppProvider";
 import { AuthError } from "../../sync/authError";
-import { maxAvatarBytes } from "../../sync/avatarActions";
+import { maxAvatarBytes, type AvatarDraft } from "../../sync/avatarActions";
 import { Button } from "../../ui/primitives";
 import { Avatar } from "./Avatar";
 
@@ -11,6 +11,7 @@ export function AvatarForm({ id, name }: { id?: string; name: string }) {
   const actions = useAvatarActions();
   const request = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const [retryDraft, setRetryDraft] = useState<AvatarDraft>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -20,6 +21,7 @@ export function AvatarForm({ id, name }: { id?: string; name: string }) {
   function choose(file?: File) {
     setNotice("");
     setError("");
+    setRetryDraft(undefined);
     if (!file) return;
     if (file.type !== "image/jpeg" && file.type !== "image/png") {
       setError("Выберите изображение JPEG или PNG.");
@@ -29,14 +31,19 @@ export function AvatarForm({ id, name }: { id?: string; name: string }) {
       setError("Размер изображения должен быть от 1 байта до 5 МиБ.");
       return;
     }
-    void run((signal) => actions.upload({ file }, signal), "Аватар сохранён.");
+    void upload({ file });
   }
 
-  async function run(apply: (signal: AbortSignal) => Promise<void>, success: string) {
+  function upload(draft: AvatarDraft) {
+    return run((signal) => actions.upload(draft, signal), "Аватар сохранён.", draft);
+  }
+
+  async function run(apply: (signal: AbortSignal) => Promise<void>, success: string, retryOnFailure?: AvatarDraft) {
     if (request.current) return;
     const operation = new AbortController();
     request.current = operation;
     setPending(true);
+    setRetryDraft(undefined);
     setError("");
     setNotice("");
     try {
@@ -47,11 +54,13 @@ export function AvatarForm({ id, name }: { id?: string; name: string }) {
     } catch (failure) {
       if (operation.signal.aborted) return;
       if (ConnectError.from(failure).code === Code.InvalidArgument) {
+        if (input.current) input.current.value = "";
         setError("Файл не прошёл проверку. Выберите другое изображение JPEG или PNG.");
       } else if (failure instanceof AuthError && failure.reason === "invalid_avatar") {
         if (input.current) input.current.value = "";
         setError("Загрузка больше недоступна. Выберите файл заново.");
       } else {
+        setRetryDraft(retryOnFailure);
         setError("Не удалось обновить аватар. Попробуйте ещё раз.");
       }
     } finally {
@@ -87,6 +96,11 @@ export function AvatarForm({ id, name }: { id?: string; name: string }) {
         </div>
       </div>
       {error && <p className="text-sm text-error" role="alert">{error}</p>}
+      {retryDraft && (
+        <Button variant="secondary" className="justify-self-start" onClick={() => void upload(retryDraft)}>
+          Повторить загрузку
+        </Button>
+      )}
       {notice && <p role="status" className="text-sm text-success">{notice}</p>}
     </form>
   );

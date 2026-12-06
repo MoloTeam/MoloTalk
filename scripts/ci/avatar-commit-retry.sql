@@ -20,6 +20,11 @@ CREATE TRIGGER avatar_commit_fault
 BEFORE UPDATE OF status ON attachments
 FOR EACH ROW EXECUTE FUNCTION molotalk_e2e.reject_first_avatar_commit();
 
+CREATE FUNCTION molotalk_e2e.avatar_retry_available() RETURNS boolean LANGUAGE sql AS $$
+  SELECT count(*) = 1 AND coalesce(bool_and(status = 'VALIDATING' AND avatar_lease_until <= clock_timestamp()), false)
+  FROM attachments WHERE filename = 'avatar-commit-fault.jpg'
+$$;
+
 CREATE FUNCTION molotalk_e2e.check_avatar_commit_retry()
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
