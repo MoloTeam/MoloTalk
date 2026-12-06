@@ -314,7 +314,7 @@ function ImagePreview({ chatId, messageId, file }: {
   useLayoutEffect(() => {
     const controller = new AbortController();
     let objectUrl: string | undefined;
-    void actions.loadFile(chatId, messageId, fileId, true, controller.signal).then((content) => {
+    void actions.loadFile(chatId, messageId, fileId, false, controller.signal).then((content) => {
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(content);
       setUrl(objectUrl);

@@ -45,8 +45,8 @@ export function DialogsScreen() {
         <p role="status" className="p-4 text-sm text-muted">Войдите, чтобы увидеть диалоги.</p>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="flex items-center gap-2 border-b border-border p-3">
-            <label className="relative block min-w-0 flex-1">
+          <div className="flex h-14 items-center gap-2 border-b border-border px-2 sm:px-3">
+            <label className="relative block h-10 min-w-0 flex-1">
               <span className="sr-only">Найти собеседника</span>
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
               <Input

@@ -1,21 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
-import { useAppActions, useAppSelector, useAppUi, useThemePreference } from "../../app/AppProvider";
+import { useAppActions, useAppSelector } from "../../app/AppProvider";
 import { AvatarForm } from "./AvatarForm";
 import { AuthError } from "../../sync/authError";
 import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
 import type { PasswordChange } from "../../sync/ports";
 import { Button, Input } from "../../ui/primitives";
-import type { ThemePreference } from "../../ui/uiStore";
 import { FieldError, PasswordField } from "./AuthFields";
 
 const invalidName = "Введите отображаемое имя от 1 до 64 символов, включая хотя бы один непробельный символ.";
-
-const themeLabels: Record<ThemePreference, string> = {
-  system: "Системная",
-  light: "Светлая",
-  dark: "Тёмная",
-};
 
 function DisplayNameForm({ displayName }: { displayName: string }) {
   const { updateProfile } = useAppActions();
@@ -179,31 +172,6 @@ function PasswordForm() {
   );
 }
 
-function ThemeSection() {
-  const ui = useAppUi();
-  const theme = useThemePreference();
-  const name = useId();
-  return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Тема">
-      {(Object.keys(themeLabels) as ThemePreference[]).map((value) => (
-        <label key={value} className="cursor-pointer">
-          <input
-            type="radio"
-            name={name}
-            value={value}
-            checked={theme === value}
-            onChange={() => ui.setTheme(value)}
-            className="peer sr-only"
-          />
-          <span className="inline-flex min-h-9 items-center rounded-md border border-border px-3 text-sm hover:bg-hover peer-checked:border-accent peer-checked:bg-accent/10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
-            {themeLabels[value]}
-          </span>
-        </label>
-      ))}
-    </div>
-  );
-}
-
 function Card({ title, children, label }: { title: string; children: ReactNode; label?: string }) {
   return (
     <section aria-label={label ?? title} className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface p-4">
@@ -235,9 +203,6 @@ export function ProfileContent({ compact = false }: { compact?: boolean }) {
             </p>          </Card>
           <Card title="Пароль">
             <PasswordForm />
-          </Card>
-          <Card title="Тема">
-            <ThemeSection />
           </Card>
         </div>
       ) : null}

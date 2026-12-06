@@ -586,16 +586,6 @@ describe("auth forms", () => {
     expect(register).not.toHaveBeenCalled();
   });
 
-  it("changes the theme from the profile and keeps the session", async () => {
-    const app = renderAt("/profile", { session: sharedSession(ready()).tab() });
-    const dark = await screen.findByRole<HTMLInputElement>("radio", { name: "Тёмная" });
-    fireEvent.click(dark);
-    expect(app.ui.getState().theme).toBe("dark");
-    expect(dark.checked).toBe(true);
-    expect(app.store.getState().session).toBe("authenticated");
-    expect(localStorage.getItem("molotalk.theme.v1")).toBe("dark");
-  });
-
   it("uses the same login field for email and shows the public username in the profile", async () => {
     const login = vi.fn(async () => testTokens);
     const storage = sharedSession();
