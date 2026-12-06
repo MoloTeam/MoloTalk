@@ -73,12 +73,13 @@ echo 'browser scenario ok 15ms' >> "$MOLOTALK_E2E_SUMMARY"
 async function fixture(t, mode, args = ["regression", "desktop"]) {
   const root = await mkdtemp(join(tmpdir(), "molotalk-browser-e2e-test-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await Promise.all(["bin", "deploy", "scripts/ci"].map((path) => mkdir(join(root, path), { recursive: true })));
+  await Promise.all(["bin", "deploy", "scripts/ci", "web/e2e"].map((path) => mkdir(join(root, path), { recursive: true })));
   const state = join(root, "resources");
   await Promise.all([
-    ...["browser-e2e-tools.mjs", "browser-e2e-report-ids.json", "run-browser-e2e.sh", "run-browser-e2e-profile.sh", "avatar-commit-retry.sql"].map((name) =>
+    ...["browser-e2e-tools.mjs", "run-browser-e2e.sh", "run-browser-e2e-profile.sh", "avatar-commit-retry.sql"].map((name) =>
       copyFile(new URL(name, import.meta.url), join(root, "scripts/ci", name))),
     copyFile(new URL("../../deploy/generate-gateway-certs.sh", import.meta.url), join(root, "deploy/generate-gateway-certs.sh")),
+    copyFile(new URL("../../web/e2e/browser-report-ids.json", import.meta.url), join(root, "web/e2e/browser-report-ids.json")),
     writeFile(join(root, ".env.example"), "HTTPS_PORT=443\nMINIO_S3_PORT=9000\n"),
     writeFile(join(root, "bin/docker"), fakeDocker, { mode: 0o700 }),
     writeFile(join(root, "bin/node"), fakeNode, { mode: 0o700 }),

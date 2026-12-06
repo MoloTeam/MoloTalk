@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import https from "node:https";
 import net from "node:net";
-import reportIds from "./browser-e2e-report-ids.json" with { type: "json" };
+import reportIds from "../../web/e2e/browser-report-ids.json" with { type: "json" };
 
 const services = new Set([
   "auth", "caddy", "chat", "gateway", "media", "migrate", "minio", "minio-init",

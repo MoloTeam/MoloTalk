@@ -1,6 +1,6 @@
 import type { FullResult, Reporter, TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 import { appendFileSync } from "node:fs";
-import reportIds from "../../scripts/ci/browser-e2e-report-ids.json" with { type: "json" };
+import reportIds from "./browser-report-ids.json" with { type: "json" };
 
 const recordedSteps = new Set(reportIds.steps);
 const recordedScenarios = new Set(reportIds.scenarios);
