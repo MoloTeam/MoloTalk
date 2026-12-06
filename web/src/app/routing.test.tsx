@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -271,7 +271,8 @@ describe("routes", () => {
     });
     await screen.findByRole("region", { name: "История и статусы" });
     act(() => app.actions.selectChat(chatId));
-    fireEvent.click(screen.getByRole("button", { name: "Выйти" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Меню аккаунта" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Выйти" }));
 
     await screen.findByRole("heading", { name: "Вход" });
     expect(logout).toHaveBeenCalledExactlyOnceWith(testTokens.accessToken);
@@ -284,6 +285,37 @@ describe("routes", () => {
     renderAt("/unknown/path");
 
     expect(screen.getByRole("heading", { name: "Страница не найдена" })).toBeDefined();
+  });
+
+  it("keeps the mounted list, query and scroll route while opening a chat", async () => {
+    const listChats = vi.fn(async () => ({ chats: [{ id: chatId, title: "Bob", kind: "direct" as const }] }));
+    renderAt("/chats", {
+      session: sharedSession(ready()).tab(),
+      dialogApi: { ...dialogApi, listChats },
+    });
+    const link = await screen.findByRole("link", { name: "Bob" });
+    const callsBeforeRoute = listChats.mock.calls.length;
+    const search = screen.getByRole("searchbox", { name: "Найти собеседника" });
+    fireEvent.change(search, { target: { value: "Bob" } });
+    fireEvent.click(link);
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe(`/chats/${chatId}`));
+    expect(listChats).toHaveBeenCalledTimes(callsBeforeRoute);
+
+    fireEvent.click(screen.getByRole("button", { name: "Назад к диалогам" }));
+    await waitFor(() => expect(screen.getByLabelText("Current path").textContent).toBe("/chats"));
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Найти собеседника" }).value).toBe("Bob");
+    expect(listChats).toHaveBeenCalledTimes(callsBeforeRoute);
+  });
+
+  it("opens the profile panel and returns focus to the account trigger", async () => {
+    renderAt("/chats", { session: sharedSession(ready()).tab() });
+    const trigger = await screen.findByRole("button", { name: "Меню аккаунта" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Профиль" }));
+    const panel = await screen.findByRole("dialog", { name: "Профиль" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Закрыть панель" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Профиль" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });
 
@@ -413,9 +445,10 @@ describe("auth forms", () => {
     enter("Username или e-mail", "alice@example.test");
     enter("Пароль", "App#123");
     fireEvent.click(screen.getByRole("button", { name: "Войти" }));
-    fireEvent.click(await screen.findByRole("link", { name: "Профиль" }));
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Меню аккаунта" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Профиль" }));
 
-    expect(screen.getByText(/@alice/)).toBeDefined();
+    expect(await screen.findByText(/@alice/)).toBeDefined();
     expect(screen.queryByText(/alice@example\.test/)).toBeNull();
     expect(JSON.stringify(storage.read())).not.toContain("alice@example.test");
     expect(login).toHaveBeenCalledExactlyOnceWith({ identifier: "alice@example.test", password: "App#123" });

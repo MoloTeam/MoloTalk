@@ -7,7 +7,7 @@ import { createApp } from "../../app/createApp";
 import type { ChatSummary } from "../../state/store";
 import type { DialogApi, GroupApi, SocketPort } from "../../sync/ports";
 import { authApi, ready, sharedSession } from "../../sync/test/authFixtures";
-import { DialogsScreen } from "./DialogsScreen";
+import { DialogsScreen, UnreadCount } from "./DialogsScreen";
 
 const api = authApi();
 const socket: SocketPort = { connect: () => () => {} };
@@ -117,5 +117,25 @@ describe("DialogsScreen", () => {
       ["Команда", [peer.id], expect.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u)],
       createGroup.mock.calls[0],
     ]);
+  });
+
+  it("shows no badge at zero, 99 at the boundary and 99+ with the exact accessible count", () => {
+    const app = createApp({
+      initial: { unreadCounts: { zero: 0, ninetyNine: 99, hundred: 100 } },
+      socket,
+    });
+    app.start = () => {};
+    app.dispose = () => {};
+    render(
+      <AppProvider app={app}>
+        <UnreadCount chatId="zero" />
+        <UnreadCount chatId="ninetyNine" />
+        <UnreadCount chatId="hundred" />
+      </AppProvider>,
+    );
+
+    expect(screen.queryByLabelText("Непрочитанные сообщения: 0")).toBeNull();
+    expect(screen.getByLabelText("Непрочитанные сообщения: 99").textContent).toBe("99");
+    expect(screen.getByLabelText("Непрочитанные сообщения: 100").textContent).toBe("99+");
   });
 });

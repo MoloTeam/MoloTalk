@@ -172,15 +172,14 @@ function PasswordForm() {
   );
 }
 
-export function ProfileScreen() {
+export function ProfileContent({ compact = false }: { compact?: boolean }) {
   const profile = useAppSelector((state) => state.profile);
   const error = useAppSelector((state) => state.error);
-  const { loadProfile, observeProfile } = useAppActions();
-  useEffect(() => observeProfile(), [observeProfile]);
+  const { loadProfile } = useAppActions();
 
   return (
-    <section className="screen auth-screen" aria-label="Профиль">
-      <h1>Профиль</h1>
+    <div className={compact ? undefined : "screen"}>
+      <h1 className={compact ? "sr-only" : "mb-4 text-xl font-semibold"}>Профиль</h1>
       {profile && (
         <div key={profile.id}>
           <p>Вы вошли как <strong>{profile.displayName}</strong>{profile.username && ` (@${profile.username})`}</p>
@@ -197,6 +196,17 @@ export function ProfileScreen() {
           <button type="button" onClick={() => void loadProfile()}>Повторить загрузку</button>
         </>
       )}
+    </div>
+  );
+}
+
+export function ProfileScreen() {
+  const { observeProfile } = useAppActions();
+  useEffect(() => observeProfile(), [observeProfile]);
+
+  return (
+    <section className="auth-screen" aria-label="Профиль">
+      <ProfileContent />
     </section>
   );
 }
