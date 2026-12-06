@@ -98,10 +98,19 @@ describe("ui store", () => {
     const domain = app.store.getState();
 
     app.ui.setTheme("dark");
+    app.ui.openPreview({ chatId: "chat", messageId: "message", fileId: "file" });
 
-    expect(app.ui.getState().theme).toBe("dark");
+    expect(app.ui.getState()).toMatchObject({
+      theme: "dark",
+      preview: { chatId: "chat", messageId: "message", fileId: "file" },
+    });
     expect(other.ui.getState().theme).toBe("system");
+    expect(other.ui.getState().preview).toBeNull();
     expect(app.store.getState()).toBe(domain);
+
+    app.ui.closePreview();
+    expect(app.ui.getState().preview).toBeNull();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
   });
 });
 

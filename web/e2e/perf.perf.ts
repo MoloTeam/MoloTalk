@@ -26,7 +26,7 @@ type Observer = readonly [Page, Watch];
 type Account = ReturnType<typeof account>;
 
 const routePattern = /\/chats\/[0-9A-HJKMNP-TV-Z]{26}$/u;
-const history = ".message-list > li[data-message-id]";
+const history = '[data-testid="message-list"] > li[data-message-id]';
 const heading = '[data-testid="chat-title"]';
 const groupMembers = '[data-testid="group-members"] > li';
 const samplesPath = process.env.MOLOTALK_PERF_SAMPLES!;
@@ -242,7 +242,7 @@ test("text", async ({ browser, baseURL }) => {
       const content = "q7-text-" + index;
       const edited = content + "-updated";
       const row = alice.locator(history).filter({ hasText: content });
-      const watch = { selector: history + " > p", text: content, exact: true };
+      const watch = { selector: history + ' [data-testid="message-text"]', text: content, exact: true };
       await setReceiptVisibility(bob, true);
       await bob.evaluate(() => performance.clearResourceTimings());
       await draft(alice).fill(content);
@@ -262,11 +262,14 @@ test("text", async ({ browser, baseURL }) => {
       const readBounds = await receiptBounds(await read, bob, messageId, chatId);
       after("receipt_read", index, await observed(alice), readBounds);
 
-      await row.getByRole("button", { name: "Редактировать" }).click();
+      await row.getByRole("button", { name: "Действия сообщения" }).click();
+      await alice.getByRole("menuitem", { name: "Редактировать" }).click();
       await row.getByLabel("Текст правки").fill(edited);
       await measure("edit", index, row.getByRole("button", { name: "Сохранить" }), "EditMessage",
         [alice, bob, independent].map((page) => [page, { ...watch, text: edited }]));
-      await measure("delete", index, row.getByRole("button", { name: "Удалить" }), "DeleteMessage",
+      const editedRow = alice.locator(history).filter({ hasText: edited });
+      await editedRow.getByRole("button", { name: "Действия сообщения" }).click();
+      await measure("delete", index, alice.getByRole("menuitem", { name: "Удалить" }), "DeleteMessage",
         [alice, bob, independent].map((page) => [page, { ...watch, text: edited, absent: true }]));
     }
   } finally {

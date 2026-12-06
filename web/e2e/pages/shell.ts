@@ -70,12 +70,30 @@ export class ChatPage {
   readonly avatar: Locator;
   readonly back: Locator;
   readonly members: Locator;
+  readonly history: Locator;
+  readonly composer: ComposerPage;
+  readonly toLatest: Locator;
 
   constructor(readonly page: Page) {
     this.title = page.getByTestId("chat-title");
     this.avatar = page.locator('[data-testid="chat-avatar"] img');
     this.back = page.getByRole("button", { name: "Назад к диалогам" });
     this.members = page.getByRole("button", { name: "Участники группы" });
+    this.history = page.getByTestId("message-scroll");
+    this.composer = new ComposerPage(page);
+    this.toLatest = page.getByRole("button", { name: /^К последним/u });
+  }
+
+  message(id: string): Locator {
+    return this.page.locator(`[data-message-id="${id}"]`);
+  }
+
+  get rows(): Locator {
+    return this.page.getByTestId("message-list").locator("li[data-message-id]");
+  }
+
+  get messageAvatar(): Locator {
+    return this.page.getByTestId("message-author-avatar").locator("img");
   }
 
   async openMembers(): Promise<void> {
@@ -91,5 +109,37 @@ export class ChatPage {
   async backToList(): Promise<void> {
     await this.back.click();
     await expect(this.page).toHaveURL(/\/chats$/u);
+  }
+}
+
+export class ComposerPage {
+  readonly form: Locator;
+  readonly input: Locator;
+  readonly send: Locator;
+  readonly attach: Locator;
+
+  constructor(readonly page: Page) {
+    this.form = page.getByRole("form", { name: "Редактор" });
+    this.input = page.getByTestId("composer-input");
+    this.send = page.getByTestId("composer-send");
+    this.attach = page.getByLabel("Прикрепить файлы");
+  }
+
+  async write(text: string): Promise<void> {
+    await this.input.fill(text);
+  }
+
+  async submit(): Promise<void> {
+    await this.send.click();
+  }
+
+  async drop(files: Array<{ name: string; mimeType: string; buffer: Buffer }>): Promise<void> {
+    await this.form.evaluate((form, payload) => {
+      const transfer = new DataTransfer();
+      for (const file of payload) {
+        transfer.items.add(new File([new Uint8Array(file.buffer)], file.name, { type: file.mimeType }));
+      }
+      form.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    }, files.map((file) => ({ name: file.name, mimeType: file.mimeType, buffer: [...file.buffer] })));
   }
 }

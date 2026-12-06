@@ -17,3 +17,21 @@ function snapshot() {
 export function useMobile(): boolean {
   return useSyncExternalStore(subscribe, snapshot, () => false);
 }
+
+export const COARSE_POINTER_QUERY = "(pointer: coarse)";
+
+function subscribeCoarse(listener: () => void) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
+  const media = window.matchMedia(COARSE_POINTER_QUERY);
+  media.addEventListener("change", listener);
+  return () => media.removeEventListener("change", listener);
+}
+
+function coarseSnapshot() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  return window.matchMedia(COARSE_POINTER_QUERY).matches;
+}
+
+export function useCoarsePointer(): boolean {
+  return useSyncExternalStore(subscribeCoarse, coarseSnapshot, () => false);
+}
