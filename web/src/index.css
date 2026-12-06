@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@import "./styles.css" layer(components);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-base: var(--base);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-text: var(--text);
+  --color-border: var(--border);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error: var(--error);
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 1rem;
+  --shadow-panel: 0 20px 50px rgb(0 0 0 / 0.18);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  --base: #f6f6f7;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --hover: #ececf1;
+  --accent: #2f5cff;
+  --accent-hover: #2448cc;
+  --accent-contrast: #ffffff;
+  --muted: #5f6068;
+  --subtle: #6d6e78;
+  --text: #1c1c1e;
+  --border: #92939e;
+  --focus: #1d4ed8;
+  --success: #18794e;
+  --warning: #9a6700;
+  --error: #b3261e;
+}
+
+html.dark {
+  --base: #121212;
+  --surface: #1b1b1d;
+  --elevated: #242427;
+  --hover: #2d2d31;
+  --accent: #8ab4ff;
+  --accent-hover: #a9c8ff;
+  --accent-contrast: #101216;
+  --muted: #b7b7c0;
+  --subtle: #8d8d98;
+  --text: #f3f3f5;
+  --border: #777883;
+  --focus: #a9c8ff;
+  --success: #6ee7b7;
+  --warning: #fbbf24;
+  --error: #ff8a80;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--base);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 767px) {
+    input,
+    textarea,
+    select {
+      font-size: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
