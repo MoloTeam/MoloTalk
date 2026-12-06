@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { useStore } from "zustand";
 
 import type { AppInstance } from "./createApp";
 import type { AppActions } from "../sync/actions";
@@ -22,9 +23,9 @@ function useApp(): AppInstance {
   return app;
 }
 
-export function useAppState(): AppState {
+export function useAppSelector<T>(selector: (state: AppState) => T): T {
   const app = useApp();
-  return useSyncExternalStore(app.store.subscribe, app.store.getState, app.store.getState);
+  return useStore(app.store.api, selector);
 }
 
 export function useAppActions(): AppActions {

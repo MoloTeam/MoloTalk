@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Navigate, NavLink, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { useShallow } from "zustand/react/shallow";
 
 import { LoginScreen } from "../features/access/LoginScreen";
 import { NotFoundScreen } from "../features/access/NotFoundScreen";
@@ -10,7 +11,7 @@ import { GroupMembers } from "../features/dialogs/GroupControls";
 import { Avatar } from "../features/access/Avatar";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
-import { useAppActions, useAppState, useDialogActions, useMessageActions } from "./AppProvider";
+import { useAppActions, useAppSelector, useDialogActions, useMessageActions } from "./AppProvider";
 
 const sessionMessages: Record<SessionNotice, string> = {
   session_expired: "Сеанс завершён. Войдите снова.",
@@ -20,7 +21,11 @@ const sessionMessages: Record<SessionNotice, string> = {
 };
 
 function AppLayout() {
-  const { session, sessionNotice, logoutPending } = useAppState();
+  const { session, sessionNotice, logoutPending } = useAppSelector(useShallow((state) => ({
+    session: state.session,
+    sessionNotice: state.sessionNotice,
+    logoutPending: state.logoutPending,
+  })));
   const actions = useAppActions();
   return (
     <div className="app-shell">
@@ -52,7 +57,7 @@ function AppLayout() {
 }
 
 function RequireSession() {
-  const { session } = useAppState();
+  const session = useAppSelector((state) => state.session);
   if (session === "restoring") {
     return <p role="status">Восстанавливаем сеанс…</p>;
   }
@@ -60,7 +65,7 @@ function RequireSession() {
 }
 
 function LoginRoute() {
-  const { session } = useAppState();
+  const session = useAppSelector((state) => state.session);
   if (session === "restoring") {
     return <p role="status">Восстанавливаем сеанс…</p>;
   }
@@ -71,8 +76,12 @@ function ChatScreen() {
   const { chatId } = useParams<{ chatId: string }>();
   const dialogActions = useDialogActions();
   const messageActions = useMessageActions();
-  const { dialogCard, dialogVersion, unreadCounts } = useAppState();
-  const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
+  const dialogCard = useAppSelector((state) => state.dialogCard);
+  const dialogVersion = useAppSelector((state) => state.dialogVersion);
+  const selected = useMemo(
+    () => (dialogCard.chat?.id === chatId ? dialogCard.chat : null),
+    [dialogCard, chatId],
+  );
   const selectedId = selected?.id;
 
   useEffect(() => {
@@ -92,7 +101,7 @@ function ChatScreen() {
         {selected ? (
           <>
             <h2>{selected.kind === "direct" && <Avatar id={selected.avatarAttachmentId} name={selected.title} />}
-              {selected.title} <UnreadCount count={unreadCounts[selected.id] ?? selected.unreadCount} /></h2>
+              {selected.title} <UnreadCount chatId={selected.id} fallback={selected.unreadCount} /></h2>
             {selected.kind === "group" && <GroupMembers key={selected.id} chat={selected} />}
             <Timeline chatId={selected.id} />
             <Composer chatId={selected.id} />

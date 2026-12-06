@@ -1,3 +1,5 @@
+import { createStore as createZustandStore, type StoreApi } from "zustand/vanilla";
+
 export type VisiblePresence = "online" | "offline";
 
 export interface ChatSummary {
@@ -118,11 +120,25 @@ export interface Store {
   getState(): AppState;
   update(partial: Partial<AppState> | ((state: AppState) => Partial<AppState>)): void;
   subscribe(listener: Listener): () => void;
+  /** Vanilla API для React-подписок через useStore. */
+  api: StoreApi<AppState>;
 }
 
 // Начальное состояние создаётся заново для каждого экземпляра: общих
 // Изменяемые вложенные сущности копируются: переданный набор данных не должен
 // становиться общим для двух экземпляров приложения.
+function cloneReceipt(summary: ReceiptSummary | undefined): ReceiptSummary | undefined {
+  return summary ? { ...summary } : undefined;
+}
+
+function cloneMessage(item: ChatMessage): ChatMessage {
+  return {
+    ...item,
+    receiptSummary: cloneReceipt(item.receiptSummary),
+    attachments: item.attachments?.map((file) => ({ ...file })),
+  };
+}
+
 function cloneState(state: AppState): AppState {
   function cloneChat(chat: ChatSummary): ChatSummary {
     return chat.members ? { ...chat, members: chat.members.map((member) => ({ ...member })) } : { ...chat };
@@ -135,10 +151,10 @@ function cloneState(state: AppState): AppState {
     dialogList: { ...state.dialogList },
     dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? cloneChat(state.dialogCard.chat) : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
-    history: { ...state.history, items: state.history.items.map((item) => ({
-      ...item, attachments: item.attachments?.map((file) => ({ ...file })),
-    })) },
-    receiptSummaries: { ...state.receiptSummaries },
+    history: { ...state.history, items: state.history.items.map(cloneMessage) },
+    receiptSummaries: Object.fromEntries(
+      Object.entries(state.receiptSummaries).map(([id, summary]) => [id, { ...summary }]),
+    ),
     unreadCounts: { ...state.unreadCounts },
     drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [
       id, { ...draft, pending: draft.pending ? { ...draft.pending } : undefined,
@@ -178,23 +194,17 @@ export function createInitialState(overrides: Partial<AppState> = {}): AppState 
 }
 
 export function createStore(initial: Partial<AppState> = {}): Store {
-  let state = createInitialState(initial);
-  const listeners = new Set<Listener>();
+  const store = createZustandStore<AppState>()(() => createInitialState(initial));
 
   return {
-    getState: () => state,
+    getState: store.getState,
     update(partial) {
-      const next = typeof partial === "function" ? partial(state) : partial;
-      state = { ...state, ...next };
-      for (const listener of [...listeners]) {
-        listener();
-      }
+      const next = typeof partial === "function" ? partial(store.getState()) : partial;
+      store.setState(next);
     },
     subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return store.subscribe(() => listener());
     },
+    api: store,
   };
 }

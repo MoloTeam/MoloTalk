@@ -21,6 +21,13 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["**/AppProvider", "**/AppProvider.tsx", "AppProvider"],
+          importNames: ["useAppState"],
+          message: "useAppState удалён: используйте useAppSelector для выборочной подписки.",
+        }],
+      }],
     },
   },
 );

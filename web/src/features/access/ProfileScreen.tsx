@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
-import { useAppActions, useAppState } from "../../app/AppProvider";
+import { useAppActions, useAppSelector } from "../../app/AppProvider";
 import { AvatarForm } from "./AvatarForm";
 import { AuthError } from "../../sync/authError";
 import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
@@ -173,7 +173,8 @@ function PasswordForm() {
 }
 
 export function ProfileScreen() {
-  const { profile, error } = useAppState();
+  const profile = useAppSelector((state) => state.profile);
+  const error = useAppSelector((state) => state.error);
   const { loadProfile, observeProfile } = useAppActions();
   useEffect(() => observeProfile(), [observeProfile]);
 

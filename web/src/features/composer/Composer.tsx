@@ -1,4 +1,4 @@
-import { useAppState, useMessageActions } from "../../app/AppProvider";
+import { useAppSelector, useMessageActions } from "../../app/AppProvider";
 import { MESSAGE_FILE_ACCEPT } from "../../sync/avatarApi";
 import { canSendDraft } from "../../sync/messageActions";
 
@@ -9,14 +9,14 @@ const fileErrors = {
 };
 
 export function Composer({ chatId }: { chatId: string }) {
-  const { drafts, history } = useAppState();
+  const draft = useAppSelector((state) => state.drafts[chatId]);
+  const available = useAppSelector((state) =>
+    state.history.chatId === chatId && state.history.status !== "unavailable");
   const actions = useMessageActions();
-  const draft = drafts[chatId];
   const value = draft?.text ?? "";
   const sending = draft?.pending?.status === "sending";
   const failed = draft?.pending?.status === "failed";
   const tooLong = [...value].length > 4096;
-  const available = history.chatId === chatId && history.status !== "unavailable";
 
   return (
     <form className="composer" aria-label="Редактор" onSubmit={(event) => {
