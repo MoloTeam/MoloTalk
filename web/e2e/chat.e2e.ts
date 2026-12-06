@@ -245,7 +245,7 @@ test("message files recover after Chat and Media restart", {
     const submit = editor.getByRole("button", { name: "Отправить", exact: true });
     const original = { ...await imageFile(alice, "image/png", "#2a7"), name };
     const pending = bob.getByRole("status").filter({ hasText: "Ожидает привязки" });
-    const download = (page: Page, filename: string) => page.getByRole("button", { name: `Скачать ${filename}`, exact: true });
+    const preview = (page: Page, filename: string) => page.getByRole("button", { name: `Открыть ${filename}`, exact: true });
     let sentId = "";
     let attachmentId = "";
     let command: unknown;
@@ -267,7 +267,8 @@ test("message files recover after Chat and Media restart", {
       expect(item.attachmentsLinked ?? false).toBe(false);
       expect(item.text ?? "").toBe("");
       await expect(pending).toBeVisible();
-      await expect(download(bob, name)).toHaveCount(0);
+      await expect(preview(bob, name)).toHaveCount(0);
+      await expect(bob.getByRole("button", { name: `Скачать ${name}`, exact: true })).toHaveCount(0);
     });
 
     await test.step("attachment-restart", async () => {
@@ -275,26 +276,30 @@ test("message files recover after Chat and Media restart", {
       await promisify(execFile)("bash", ["../scripts/ci/restart-attachment-services.sh", project, environment],
         { timeout: 55_000 });
       glive.reconnect();
-      await expect(download(bob, name)).toBeVisible({ timeout: 42_000 });
-      await expect(bob.getByRole("img", { name, exact: true })).toBeVisible();
-      const open = bob.getByRole("button", { name: `Открыть ${name}` });
+      const open = preview(bob, name);
+      await expect(open).toBeVisible({ timeout: 42_000 });
+      await expect(open.getByRole("img", { name, exact: true })).toBeVisible();
+      const dialog = bob.getByRole("dialog", { name, exact: true });
+      const close = dialog.getByRole("button", { name: "Закрыть панель" });
       await open.click();
-      await expect(bob.getByTestId("image-viewer")).toBeVisible();
-      await bob.getByRole("button", { name: "Закрыть панель" }).click();
+      await expect(dialog.getByRole("img", { name, exact: true })).toBeVisible();
+      await close.click();
       await expect(open).toBeFocused();
       const response = await alice.request.post(sendPath, { data: command, headers: ownerHeaders });
       expect(response.ok()).toBe(true);
       const repeated = (await response.json()).message;
       expect([repeated.id, repeated.attachmentsLinked]).toEqual([sentId, true]);
-      await expect(download(bob, name)).toHaveCount(1);
+      await expect(open).toHaveCount(1);
+      await open.click();
       const saved = bob.waitForEvent("download");
-      await download(bob, name).click();
+      await dialog.getByRole("button", { name: "Скачать", exact: true }).click();
       expect((await saved).suggestedFilename()).toBe(name);
+      await close.click();
 
       const row = alice.locator(`[data-message-id="${sentId}"]`);
       await row.getByRole("button", { name: "Действия сообщения" }).click();
       await alice.getByRole("menuitem", { name: "Удалить" }).click();
-      await expect(download(bob, name)).toHaveCount(0);
+      await expect(open).toHaveCount(0);
       const denied = await alice.request.post(preparePath, { data: { attachmentId }, headers: ownerHeaders });
       expect(denied.status()).toBe(404);
     });
@@ -325,7 +330,7 @@ test("message files recover after Chat and Media restart", {
       await submit.click();
       const sent = (await (await response).json()).message;
       expect(sent.attachments).toHaveLength(5);
-      for (const file of files.slice(0, 5)) await expect(download(bob, file.name)).toBeVisible();
+      for (const file of files.slice(0, 5)) await expect(preview(bob, file.name)).toBeVisible();
       const data = { attachmentId: sent.attachments[0].id };
       const issued = await bob.request.post(preparePath, { data, headers: guestHeaders });
       expect(issued.ok()).toBe(true);
@@ -335,7 +340,7 @@ test("message files recover after Chat and Media restart", {
         .filter({ hasText: guest.name });
       await member.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
       await alice.getByRole("menuitem", { name: "Исключить" }).click();
-      await expect(download(bob, files[0].name)).toHaveCount(0);
+      await expect(preview(bob, files[0].name)).toHaveCount(0);
       expect((await bob.request.post(preparePath, { data, headers: guestHeaders })).status()).toBe(404);
       const previouslyIssued = await guestContext.request.get(old);
       expect(previouslyIssued.ok()).toBe(true);
