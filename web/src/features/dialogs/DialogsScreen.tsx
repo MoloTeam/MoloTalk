@@ -41,29 +41,26 @@ export function DialogsScreen() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="dialogs-panel">
-      <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-        <h2 className="text-base font-semibold">Диалоги</h2>
-        <CreateGroup />
-      </div>
-
       {signedOut ? (
         <p role="status" className="p-4 text-sm text-muted">Войдите, чтобы увидеть диалоги.</p>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="border-b border-border p-3">
-            <label className="relative block">
+          <div className="flex h-14 items-center gap-2 border-b border-border px-2 sm:px-3">
+            <label className="relative block h-10 min-w-0 flex-1">
               <span className="sr-only">Найти собеседника</span>
               <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
               <Input
                 type="search"
                 maxLength={100}
                 value={dialogSearch.query}
-                placeholder="Найти собеседника"
+                placeholder="Поиск"
                 aria-label="Найти собеседника"
                 className="pl-9"
                 onChange={(event) => void dialogActions.searchDialogUsers(event.target.value)}
               />
             </label>
+            <CreateGroup />
+          </div>
             {dialogSearch.status === "loading" && <p role="status" className="mt-2 text-sm text-muted">Поиск…</p>}
             {dialogSearch.status === "ready" && dialogSearch.users.length === 0 && (
               <p className="mt-2 text-sm text-muted">Никого не нашли.</p>
@@ -104,7 +101,6 @@ export function DialogsScreen() {
             {directChatStatus === "unauthenticated" && (
               <p role="status" className="mt-2 text-sm text-muted">Войдите, чтобы создать диалог.</p>
             )}
-          </div>
 
           <div className="p-2">
             {loading && chats.length === 0 ? (

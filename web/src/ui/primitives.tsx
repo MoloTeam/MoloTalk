@@ -87,6 +87,50 @@ export function Skeleton({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn("block animate-pulse rounded-md bg-hover", className)} />;
 }
 
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  wide = false,
+  full = false,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  title: string;
+  description?: string;
+  children: ReactNode;
+  wide?: boolean;
+  full?: boolean;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]" />
+        <Dialog.Content
+          data-testid="modal"
+          className={cn(
+            "safe-area fixed left-1/2 top-1/2 z-50 flex max-h-[88dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border bg-surface text-text shadow-panel outline-none",
+            full ? "h-[92dvh] w-[96vw] max-w-none" : wide ? "max-w-2xl" : "max-w-md",
+          )}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
+            <div className="min-w-0">
+              <Dialog.Title className="truncate text-base font-semibold text-text">{title}</Dialog.Title>
+              {description ? <Dialog.Description className="mt-0.5 text-xs text-muted">{description}</Dialog.Description> : null}
+            </div>
+            <Dialog.Close asChild>
+              <IconButton label="Закрыть панель"><X aria-hidden="true" className="size-5" /></IconButton>
+            </Dialog.Close>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
 export function Sheet({
   open,
   onOpenChange,
@@ -113,7 +157,7 @@ export function Sheet({
           )}
         >
           <div className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-4">
-            <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
+            <Dialog.Title className="text-base font-semibold text-text">{title}</Dialog.Title>
             <Dialog.Close asChild>
               <IconButton label="Закрыть панель"><X aria-hidden="true" className="size-5" /></IconButton>
             </Dialog.Close>

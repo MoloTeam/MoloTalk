@@ -1,0 +1,13 @@
+{
+  "scenarios": [
+    "account-confirmation", "account-avatar-crop", "account-theme-keyboard", "responsive-shell",
+    "message-actions", "history-anchor", "chat-live", "message-files", "avatar-reconciliation",
+    "group-lifecycle", "presence-lifecycle"
+  ],
+  "steps": [
+    "registration", "live-delivery", "reconnect", "logout",
+    "group-setup", "group-role", "group-membership", "group-removal", "group-reconnect",
+    "avatar-setup", "avatar-upload", "avatar-commit-retry", "avatar-reconcile", "avatar-clear",
+    "attachment-accepted", "attachment-restart", "attachment-group"
+  ]
+}

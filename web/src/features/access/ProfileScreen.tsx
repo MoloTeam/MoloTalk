@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { useAppActions, useAppSelector } from "../../app/AppProvider";
 import { AvatarForm } from "./AvatarForm";
 import { AuthError } from "../../sync/authError";
 import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
 import type { PasswordChange } from "../../sync/ports";
+import { Button, Input } from "../../ui/primitives";
+import { FieldError, PasswordField } from "./AuthFields";
 
 const invalidName = "Введите отображаемое имя от 1 до 64 символов, включая хотя бы один непробельный символ.";
 
@@ -43,10 +45,11 @@ function DisplayNameForm({ displayName }: { displayName: string }) {
   }
 
   return (
-    <form className="auth-form" aria-label="Изменение имени" aria-busy={pending} noValidate onSubmit={(event) => void submit(event)}>
-      <label>
-        Отображаемое имя
-        <input
+    <form className="grid min-w-0 gap-3" aria-label="Изменение имени" aria-busy={pending} noValidate onSubmit={(event) => void submit(event)}>
+      <div className="grid gap-1.5">
+        <label htmlFor="profile-name" className="text-sm font-medium">Отображаемое имя</label>
+        <Input
+          id="profile-name"
           name="displayName"
           autoComplete="nickname"
           required
@@ -56,18 +59,20 @@ function DisplayNameForm({ displayName }: { displayName: string }) {
           aria-describedby={error ? errorId : undefined}
           onChange={(event) => { setDraft(event.target.value); setError(""); setSaved(false); }}
         />
-      </label>
-      {error && <p className="error" role="alert" id={errorId}>{error}</p>}
-      <button type="submit" disabled={pending}>Сохранить имя</button>
-      {saved && <p role="status">Имя сохранено.</p>}
+        {error ? <FieldError id={errorId} messages={[error]} /> : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending}>Сохранить имя</Button>
+        {saved && <p role="status" className="text-sm text-success">Имя сохранено.</p>}
+      </div>
     </form>
   );
 }
 
 const passwordFields = [
-  { field: "currentPassword", label: "Текущий пароль", autocomplete: "current-password" },
-  { field: "newPassword", label: "Новый пароль", autocomplete: "new-password" },
-  { field: "newPasswordConfirmation", label: "Повтор нового пароля", autocomplete: "new-password" },
+  { field: "currentPassword", label: "Текущий пароль", visibilityTarget: "текущий пароль", autocomplete: "current-password" },
+  { field: "newPassword", label: "Новый пароль", visibilityTarget: "новый пароль", autocomplete: "new-password" },
+  { field: "newPasswordConfirmation", label: "Повтор нового пароля", visibilityTarget: "подтверждение нового пароля", autocomplete: "new-password" },
 ] as const;
 
 const emptyPasswords: PasswordChange = { currentPassword: "", newPassword: "", newPasswordConfirmation: "" };
@@ -140,35 +145,39 @@ function PasswordForm() {
   }
 
   return (
-    <form className="auth-form" aria-label="Смена пароля" aria-busy={pending} noValidate onSubmit={(event) => void submit(event)}>
-      {passwordFields.map(({ field, label, autocomplete }) => (
-        <label key={field}>
-          {label}
-          <input
-            type="password"
-            name={field}
-            autoComplete={autocomplete}
-            required
-            disabled={pending}
-            value={input[field]}
-            aria-invalid={error?.field === field}
-            aria-describedby={error?.field === field ? errorId : undefined}
-            onChange={(event) => {
-              setInput({ ...input, [field]: event.target.value });
-              setSaved(false);
-              setError(null);
-            }}
-          />
-        </label>
+    <form className="grid min-w-0 gap-3" aria-label="Смена пароля" aria-busy={pending} noValidate onSubmit={(event) => void submit(event)}>
+      {passwordFields.map(({ field, label, visibilityTarget, autocomplete }) => (
+        <PasswordField
+          key={field}
+          id={field}
+          label={label}
+          visibilityTarget={visibilityTarget}
+          autoComplete={autocomplete}
+          value={input[field]}
+          disabled={pending}
+          error={error?.field === field ? error.messages : undefined}
+          onChange={(value) => {
+            setInput((current) => ({ ...current, [field]: value }));
+            setSaved(false);
+            setError(null);
+          }}
+        />
       ))}
-      {error && (
-        <div className="error" role="alert" id={errorId}>
-          {error.messages.map((message) => <p key={message}>{message}</p>)}
-        </div>
-      )}
-      <button type="submit" disabled={pending}>Сменить пароль</button>
-      {saved && <p role="status">Пароль изменён.</p>}
+      {error && !error.field ? <FieldError id={errorId} messages={error.messages} /> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" disabled={pending}>Сменить пароль</Button>
+        {saved && <p role="status" className="text-sm text-success">Пароль изменён.</p>}
+      </div>
     </form>
+  );
+}
+
+function Card({ title, children, label }: { title: string; children: ReactNode; label?: string }) {
+  return (
+    <section aria-label={label ?? title} className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface p-4">
+      <h2 className="text-base font-semibold text-text">{title}</h2>
+      {children}
+    </section>
   );
 }
 
@@ -178,23 +187,30 @@ export function ProfileContent({ compact = false }: { compact?: boolean }) {
   const { loadProfile } = useAppActions();
 
   return (
-    <div className={compact ? undefined : "screen"}>
-      <h1 className={compact ? "sr-only" : "mb-4 text-xl font-semibold"}>Профиль</h1>
-      {profile && (
-        <div key={profile.id}>
-          <p>Вы вошли как <strong>{profile.displayName}</strong>{profile.username && ` (@${profile.username})`}</p>
-          <AvatarForm id={profile.avatarAttachmentId} name={profile.displayName} />
-          <h2>Имя</h2>
-          <DisplayNameForm displayName={profile.displayName} />
-          <h2>Пароль</h2>
-          <PasswordForm />
+    <div className="mx-auto grid w-full min-w-0 max-w-2xl gap-4">
+      <h1 className={compact ? "sr-only text-text" : "text-xl font-semibold text-text"}>Профиль</h1>
+      {profile ? (
+        <div key={profile.id} className="grid min-w-0 gap-4">
+          <Card title="Аватар">
+            <AvatarForm id={profile.avatarAttachmentId} name={profile.displayName} />
+          </Card>
+          <Card title="Имя">
+            <DisplayNameForm displayName={profile.displayName} />
+          </Card>
+          <Card title="Username" label="Username">
+            <p className="break-all text-sm text-muted" data-testid="profile-username">
+              {profile.username ? `@${profile.username}` : "Username не задан"}
+            </p>          </Card>
+          <Card title="Пароль">
+            <PasswordForm />
+          </Card>
         </div>
-      )}
+      ) : null}
       {error === "profile_request_failed" && (
-        <>
-          <p className="error" role="alert">Не удалось загрузить профиль.</p>
-          <button type="button" onClick={() => void loadProfile()}>Повторить загрузку</button>
-        </>
+        <div role="alert" className="grid gap-3 rounded-lg border border-border bg-surface p-4 text-sm text-error">
+          Не удалось загрузить профиль.
+          <Button variant="secondary" onClick={() => void loadProfile()}>Повторить загрузку</Button>
+        </div>
       )}
     </div>
   );
@@ -205,7 +221,7 @@ export function ProfileScreen() {
   useEffect(() => observeProfile(), [observeProfile]);
 
   return (
-    <section className="auth-screen" aria-label="Профиль">
+    <section aria-label="Профиль" className="mx-auto w-full max-w-3xl p-4">
       <ProfileContent />
     </section>
   );

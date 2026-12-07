@@ -62,9 +62,8 @@ export function ChatPlaceholder() {
   return (
     <div className="grid h-full place-items-center p-6 text-center text-muted">
       <div>
-        <MessageSquare aria-hidden="true" className="mx-auto mb-3 size-10 opacity-60" />
-        <p className="font-medium text-text">Выберите диалог</p>
-        <p className="mt-1 text-sm">Список диалогов остаётся открытым на широком экране.</p>
+        <MessageSquare aria-hidden="true" className="mx-auto mb-3 size-12 opacity-30" />
+        <p className="font-medium text-text">MoloTalk</p>
       </div>
     </div>
   );

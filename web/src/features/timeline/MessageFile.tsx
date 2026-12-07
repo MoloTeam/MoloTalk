@@ -24,7 +24,9 @@ export function MessageFile({ chatId, messageId, file, linked, onPreview }: {
       if (request.signal.aborted) return;
       url = URL.createObjectURL(content);
       setPreview(url);
-    }).catch(() => undefined);
+    }).catch(() => {
+      if (!request.signal.aborted) setFailed(true);
+    });
     return () => {
       request.abort();
       if (url) URL.revokeObjectURL(url);
@@ -56,19 +58,24 @@ export function MessageFile({ chatId, messageId, file, linked, onPreview }: {
   }
 
   const image = linked && preview && file.contentType.startsWith("image/");
-  return (
-    <li className="message-file flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/70 bg-surface/60 p-2" data-testid="message-file">
-      {image ? (
+  if (image) {
+    return (
+      <li className="message-file min-w-0" data-testid="message-file">
         <button
           type="button"
-          className="shrink-0 rounded-sm focus-visible:outline-2"
+          className="group relative block max-w-full overflow-hidden rounded-xl focus-visible:outline-2"
           aria-label={`Открыть ${file.filename}`}
           data-preview-id={`${chatId}/${messageId}/${file.id}`}
           onClick={onPreview}
         >
-          <img src={preview} alt={file.filename} className="max-h-48 max-w-full rounded-sm object-contain" />
+          <img src={preview} alt={file.filename} className="block max-h-72 max-w-full rounded-xl object-contain transition-transform duration-150 group-hover:scale-[1.01]" />
         </button>
-      ) : null}
+        {failed && <small role="status" className="mt-1 block text-xs text-error">Изображение недоступно. Попробуйте ещё раз.</small>}
+      </li>
+    );
+  }
+  return (
+    <li className="message-file flex min-w-0 flex-wrap items-center gap-2 rounded-md border border-border/70 bg-surface/60 p-2" data-testid="message-file">
       <span className="min-w-0 flex-1 break-words text-sm">{file.filename}</span>
       {linked ? (
         <button type="button" className="text-sm underline disabled:opacity-50" disabled={loading} onClick={() => void download()}

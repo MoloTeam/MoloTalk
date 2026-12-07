@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { Paperclip, Send } from "lucide-react";
 
 import { useAppSelector, useMessageActions } from "../../app/AppProvider";
 import { MESSAGE_FILE_ACCEPT } from "../../sync/avatarApi";
@@ -83,37 +84,41 @@ export function Composer({ chatId }: { chatId: string }) {
       }}
     >
       {dragging ? <p role="status" className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-accent/10 text-sm text-accent">Отпустите файлы, чтобы прикрепить</p> : null}
-      <textarea
-        ref={input}
-        aria-label="Текст сообщения"
-        data-testid="composer-input"
-        placeholder="Текст сообщения"
-        value={value}
-        rows={1}
-        className="max-h-[min(40dvh,14rem)] w-full resize-none rounded-md border border-border bg-surface px-3 py-2 text-base text-text md:text-sm"
-        onChange={(event) => actions.draft(chatId, event.target.value)}
-        onKeyDown={onKeyDown}
-        onCompositionStart={() => { composing.current = true; }}
-        onCompositionEnd={() => { composing.current = false; }}
-        disabled={sending || !available}
-      />
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="composer-files-label text-sm">
-          Прикрепить файлы
-          <input type="file" multiple accept={MESSAGE_FILE_ACCEPT} aria-label="Прикрепить файлы"
-            className="sr-only"
-            disabled={sending || !available} onChange={(event) => {
-              addFiles(Array.from(event.target.files ?? []));
-              event.target.value = "";
-            }} />
-        </label>
-        {tooLong && <p className="error text-xs" role="alert">Максимум 4096 символов.</p>}
-        {failed && <p className="error text-xs" role="status">Не отправлено</p>}
-        <button type="submit" data-testid="composer-send" className="ml-auto inline-flex min-h-9 items-center rounded-md bg-accent px-3 text-sm font-medium text-accent-contrast disabled:opacity-50"
+      <div className="flex items-end gap-2">
+        <div className="flex min-w-0 flex-1 items-end gap-1 rounded-3xl border border-border bg-surface px-2 py-1.5 focus-within:border-focus focus-within:ring-1 focus-within:ring-focus/30">
+          <label title="Прикрепить файлы"
+            className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-hover hover:text-text">
+            <Paperclip aria-hidden="true" className="size-5" />
+            <input type="file" multiple accept={MESSAGE_FILE_ACCEPT} aria-label="Прикрепить файлы"
+              className="sr-only"
+              disabled={sending || !available} onChange={(event) => {
+                addFiles(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }} />
+          </label>
+          <textarea
+            ref={input}
+            aria-label="Текст сообщения"
+            data-testid="composer-input"
+            placeholder="Сообщение"
+            value={value}
+            rows={1}
+            className="max-h-[min(40dvh,14rem)] min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-1.5 text-base text-text outline-none placeholder:text-subtle md:text-sm"
+            onChange={(event) => actions.draft(chatId, event.target.value)}
+            onKeyDown={onKeyDown}
+            onCompositionStart={() => { composing.current = true; }}
+            onCompositionEnd={() => { composing.current = false; }}
+            disabled={sending || !available}
+          />
+        </div>
+        <button type="submit" data-testid="composer-send" aria-label={sending ? "Отправляем…" : failed ? "Повторить отправку" : "Отправить"}
+          className="inline-grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast transition-colors hover:bg-accent-hover disabled:opacity-50"
           disabled={!sendable}>
-          {sending ? "Отправляем…" : failed ? "Повторить отправку" : "Отправить"}
+          <Send aria-hidden="true" className="size-5" />
         </button>
       </div>
+      {tooLong && <p className="mt-1 text-xs text-error" role="alert">Максимум 4096 символов.</p>}
+      {failed && <p className="mt-1 text-xs text-error" role="status">Не отправлено</p>}
       {draft?.files?.length ? (
         <ul className="composer-files mt-2 flex list-none flex-wrap gap-2 p-0" aria-label="Файлы черновика">
           {draft.files.map((file) => (
@@ -135,7 +140,7 @@ export function Composer({ chatId }: { chatId: string }) {
           ))}
         </ul>
       ) : null}
-      {draft?.fileError && <p className="error mt-1 text-xs" role="alert">{fileErrors[draft.fileError]}</p>}
+      {draft?.fileError && <p className="mt-1 text-xs text-error" role="alert">{fileErrors[draft.fileError]}</p>}
     </form>
   );
 }

@@ -8,6 +8,7 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
 import profile from "./perf-profile.json" with { type: "json" };
 import { newClientId } from "../src/sync/clientId";
+import { registerAccount } from "./pages/auth.ts";
 import { ChatPage, DialogsPage, dialogSelectors } from "./pages/shell.ts";
 
 type Scenario = keyof typeof profile.scenarios;
@@ -35,7 +36,7 @@ const watchClocks = new WeakMap<Page, Bounds>();
 
 interface PerfWindow extends Window {
   perfWatch?: Promise<number>;
-  perfClick?: number;
+  perfAction?: number;
 }
 
 function account(name: string) {
@@ -61,14 +62,7 @@ async function localContext(browser: Browser, baseURL: string) {
 }
 
 async function register(page: Page, user: Account) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByLabel("Отображаемое имя").fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("E-mail", { exact: true }).fill(user.email);
-  await page.getByLabel("Пароль", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/chats$/u);
+  await registerAccount(page, user);
 }
 
 async function login(page: Page, user: Account) {
@@ -152,16 +146,20 @@ async function observed(page: Page) {
   return [stamp! + offsetLower, stamp! + offsetUpper] as const;
 }
 
-async function clickStamp(button: Locator) {
-  const [offsetLower, offsetUpper] = await clockOffset(button.page());
-  await button.evaluate((element) => {
-    element.addEventListener("click", () => {
-      (window as PerfWindow).perfClick = performance.timeOrigin + performance.now();
+async function actionStamp(target: Locator, event: "click" | "change", act: () => Promise<void>) {
+  const [offsetLower, offsetUpper] = await clockOffset(target.page());
+  await target.evaluate((element, event) => {
+    element.addEventListener(event, () => {
+      (window as PerfWindow).perfAction = performance.timeOrigin + performance.now();
     }, { capture: true, once: true });
-  });
-  await button.click();
-  const time = await button.page().evaluate(() => (window as PerfWindow).perfClick!);
+  }, event);
+  await act();
+  const time = await target.page().evaluate(() => (window as PerfWindow).perfAction!);
   return [time + offsetLower, time + offsetUpper] as const;
+}
+
+function clickStamp(button: Locator) {
+  return actionStamp(button, "click", () => button.click());
 }
 
 function rpc(page: Page, method: string) {
@@ -197,13 +195,14 @@ function after(key: Scenario, index: number, seen: Bounds, [start, end]: Bounds)
   record(key, index, Math.max(0, seen[0] - end - 2), Math.max(0, seen[1] - start + 2));
 }
 
-async function measure(key: Scenario, index: number, button: Locator, method: string, observers: Observer[]) {
-  await button.page().evaluate(() => performance.clearResourceTimings());
+async function measure(key: Scenario, index: number, control: Locator, method: string, observers: Observer[], change?: () => Promise<void>) {
+  const page = control.page();
+  await page.evaluate(() => performance.clearResourceTimings());
   await Promise.all(observers.map(([page, watcher]) => arm(page, watcher, 70_000)));
-  const response = rpc(button.page(), method);
-  const start = await clickStamp(button);
+  const response = rpc(page, method);
+  const start = await (change ? actionStamp(control, "change", change) : clickStamp(control));
   const seen = await Promise.all(observers.map(([page]) => observed(page)));
-  const bounds = await requestBounds(await response, button.page());
+  const bounds = await requestBounds(await response, page);
   after(key, index, [Math.max(...seen.map(([lower]) => lower)), Math.max(...seen.map(([, upper]) => upper))],
     [Math.min(start[0], bounds[0]), bounds[1]]);
 }
@@ -307,11 +306,12 @@ test("profile", async ({ browser, baseURL }) => {
         context.fillRect(0, 0, canvas.width, canvas.height);
         return canvas.toDataURL("image/png").split(",")[1];
       }, index);
-      await editor.getByLabel("Изображение аватара").setInputFiles({
+      const input = editor.getByLabel("Изображение аватара");
+      await expect(input).toBeEnabled();
+      await measure("profile_avatar", index, input, "CompleteUpload",
+        [[observer, { selector: '[data-testid="chat-avatar"] img', previousImage: old }]], () => input.setInputFiles({
         name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64"),
-      });
-      await measure("profile_avatar", index, editor.getByRole("button", { name: "Сохранить аватар" }),
-        "CompleteUpload", [[observer, { selector: '[data-testid="chat-avatar"] img', previousImage: old }]]);
+      }));
     }
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
@@ -342,8 +342,8 @@ test("group", async ({ browser, baseURL }) => {
     await observer.getByRole("link", { name: new RegExp(title, "u") }).click();
     await new ChatPage(editor).openMembers();
     await new ChatPage(observer).openMembers();
-    const entry = editor.locator(groupMembers).filter({ hasText: "@" + guest.username });
-    const guestRow = { selector: groupMembers, within: "@" + guest.username };
+    const entry = editor.locator(groupMembers).filter({ hasText: guest.name });
+    const guestRow = { selector: groupMembers, within: guest.name };
     for (let index = -profile.warmup; index < profile.samples; index++) {
       await picker.fill("@" + guest.username);
       await measure("membership_add", index, invite(guest), "AddGroupMember", [
@@ -352,13 +352,15 @@ test("group", async ({ browser, baseURL }) => {
       await arriving.getByRole("link", { name: new RegExp(title, "u") }).click();
       await new ChatPage(arriving).openMembers();
       for (const [key, button, role] of [
-        ["role_promote", "Назначить администратором", "· Администратор"],
-        ["role_demote", "Снять роль администратора", "· Участник"],
+        ["role_promote", "Назначить администратором", "Администратор"],
+        ["role_demote", "Снять роль администратора", "Участник"],
       ] as const) {
-        await measure(key, index, entry.getByRole("button", { name: button }), "SetGroupMemberRole",
+        await entry.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
+        await measure(key, index, editor.getByRole("menuitem", { name: button }), "SetGroupMemberRole",
           [editor, observer, arriving].map((page) => [page, { ...guestRow, text: role }]));
       }
-      await measure("membership_remove", index, entry.getByRole("button", { name: "Исключить" }), "RemoveGroupMember", [
+      await entry.getByRole("button", { name: `Действия участника ${guest.name}` }).click();
+      await measure("membership_remove", index, editor.getByRole("menuitem", { name: "Исключить" }), "RemoveGroupMember", [
         [editor, { ...guestRow, absent: true }], [observer, { ...guestRow, absent: true }],
         [arriving, { selector: '[role="status"]', text: "Диалог недоступен.", excludes: { selector: "a", text: title } }],
       ]);

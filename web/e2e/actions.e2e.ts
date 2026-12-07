@@ -1,7 +1,9 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 
 import { newClientId } from "../src/sync/clientId.ts";
+import { registerAccount } from "./pages/auth.ts";
+import { explicitViewportContext, testContext } from "./pages/context.ts";
 import { ChatPage, DialogsPage } from "./pages/shell.ts";
 
 function account(role: string) {
@@ -9,33 +11,20 @@ function account(role: string) {
   return { username, name: role, email: `${username}@example.test`, password: `Aa1!${randomBytes(12).toString("hex")}` };
 }
 
-async function context(browser: Browser, baseURL: string, viewport?: { width: number; height: number }): Promise<BrowserContext> {
-  return browser.newContext({
-    baseURL,
-    ignoreHTTPSErrors: true,
-    serviceWorkers: "block",
-    ...(viewport ? { viewport, hasTouch: true, isMobile: true } : {}),
-  });
+async function register(page: Parameters<typeof registerAccount>[0], user: ReturnType<typeof account>) {
+  await registerAccount(page, user);
 }
 
-async function register(page: Page, user: ReturnType<typeof account>) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByLabel("Отображаемое имя").fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("E-mail", { exact: true }).fill(user.email);
-  await page.getByLabel("Пароль", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/chats$/u);
-}
 
-test("message actions open from the context menu and a touch long press", async ({ browser, baseURL }) => {
+test("message actions open from the context menu and a touch long press", {
+  annotation: { type: "report-scenario", description: "message-actions" },
+}, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const owner = account("actions");
   const peer = account("actionspeer");
-  const desktop = await context(browser, baseURL);
-  const peerContext = await context(browser, baseURL);
-  const mobile = await context(browser, baseURL, { width: 390, height: 844 });
+  const desktop = await explicitViewportContext(browser, baseURL, { width: 1440, height: 900 }, false);
+  const peerContext = await testContext(browser, baseURL);
+  const mobile = await explicitViewportContext(browser, baseURL, { width: 390, height: 844 });
   const mobilePage = await mobile.newPage();
   const ownerPage = await desktop.newPage();
   const peerPage = await peerContext.newPage();
@@ -76,12 +65,14 @@ test("message actions open from the context menu and a touch long press", async 
   }
 });
 
-test("history keeps its anchor and offers a counted return while reading above", async ({ browser, baseURL }) => {
+test("history keeps its anchor and offers a counted return while reading above", {
+  annotation: { type: "report-scenario", description: "history-anchor" },
+}, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const owner = account("history");
   const peer = account("historypeer");
-  const ownerContext = await context(browser, baseURL);
-  const peerContext = await context(browser, baseURL);
+  const ownerContext = await testContext(browser, baseURL);
+  const peerContext = await testContext(browser, baseURL);
   const ownerPage = await ownerContext.newPage();
   const peerPage = await peerContext.newPage();
   try {

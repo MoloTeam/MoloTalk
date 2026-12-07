@@ -1,6 +1,8 @@
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 
+import { registerAccount } from "./pages/auth.ts";
+import { explicitViewportContext, testContext } from "./pages/context.ts";
 import { ChatPage, DialogsPage, ShellPage } from "./pages/shell.ts";
 
 function account(role: string) {
@@ -8,32 +10,18 @@ function account(role: string) {
   return { username, name: role, email: `${username}@example.test`, password: `Aa1!${randomBytes(12).toString("hex")}` };
 }
 
-async function context(browser: Browser, baseURL: string, viewport?: { width: number; height: number }): Promise<BrowserContext> {
-  return browser.newContext({
-    baseURL,
-    ignoreHTTPSErrors: true,
-    serviceWorkers: "block",
-    ...(viewport ? { viewport, hasTouch: true, isMobile: true } : {}),
-  });
-}
-
 async function register(page: Page, user: ReturnType<typeof account>) {
-  await page.goto("/login");
-  await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await page.getByLabel("Отображаемое имя").fill(user.name);
-  await page.getByLabel("Username", { exact: true }).fill(user.username);
-  await page.getByLabel("E-mail", { exact: true }).fill(user.email);
-  await page.getByLabel("Пароль", { exact: true }).fill(user.password);
-  await page.getByRole("button", { name: "Зарегистрироваться" }).click();
-  await expect(page).toHaveURL(/\/chats$/u);
+  await registerAccount(page, user);
 }
 
-test("responsive shell keeps list state and supports mobile panels", async ({ browser, baseURL }) => {
+test("responsive shell keeps list state and supports mobile panels", {
+  annotation: { type: "report-scenario", description: "responsive-shell" },
+}, async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const owner = account("mobile");
   const peer = { ...account("peer"), name: "Очень длинное имя собеседника для проверки переноса" };
-  const ownerContext = await context(browser, baseURL, { width: 390, height: 844 });
-  const peerContext = await context(browser, baseURL);
+  const ownerContext = await explicitViewportContext(browser, baseURL, { width: 390, height: 844 });
+  const peerContext = await testContext(browser, baseURL);
   try {
     const page = await ownerContext.newPage();
     const peerPage = await peerContext.newPage();
@@ -67,13 +55,24 @@ test("responsive shell keeps list state and supports mobile panels", async ({ br
     await expect(dialogs.list).toBeVisible();
     await expect(new ChatPage(page).title).toBeVisible();
 
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await expect(dialogs.list).toBeVisible();
+    await expect(new ChatPage(page).title).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+      .toBeLessThanOrEqual(0);
+
     await page.setViewportSize({ width: 767, height: 844 });
     await expect(dialogs.list).toBeHidden();
     await expect(new ChatPage(page).title).toBeVisible();
 
     await page.setViewportSize({ width: 320, height: 844 });
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    expect(overflow).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+      .toBeLessThanOrEqual(0);
+
+    await page.setViewportSize({ width: 360, height: 844 });
+    await expect(page.getByTestId("chats-layout")).toHaveAttribute("data-mobile", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth))
+      .toBeLessThanOrEqual(0);
 
     await page.setViewportSize({ width: 390, height: 844 });
     const chat = new ChatPage(page);

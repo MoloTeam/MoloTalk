@@ -15,10 +15,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compose-browser:
-    name: Browser / Compose regression
+  desktop:
+    name: Browser / Compose regression (desktop)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,12 +33,55 @@ jobs:
         run: npm exec --workspace web -- playwright install --with-deps chromium
       - name: Check runner failures
         run: node --test scripts/ci/browser-e2e-tools.test.mjs
-      - name: Test real Compose in Chromium
-        run: npm run test:e2e
-      - name: Upload safe diagnostics
+      - name: Desktop browser regression
+        run: npm run test:e2e -- regression desktop
+      - name: Upload desktop diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-e2e
-          path: reports/browser-e2e/*/run.txt
+          name: browser-e2e-desktop
+          path: |
+            reports/browser-e2e/*/run.txt
+            reports/browser-e2e/matrix-*/status.txt
           if-no-files-found: warn
+
+  mobile:
+    name: Browser / Compose regression (mobile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.11.1"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Install Chromium
+        run: npm exec --workspace web -- playwright install --with-deps chromium
+      - name: Check runner failures
+        run: node --test scripts/ci/browser-e2e-tools.test.mjs
+      - name: Mobile browser regression
+        run: npm run test:e2e -- regression mobile
+      - name: Upload mobile diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-e2e-mobile
+          path: |
+            reports/browser-e2e/*/run.txt
+            reports/browser-e2e/matrix-*/status.txt
+          if-no-files-found: warn
+
+  aggregate:
+    name: Browser / Compose regression
+    needs: [desktop, mobile]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both browser projects
+        run: |
+          test "${{ needs.desktop.result }}" = "success"
+          test "${{ needs.mobile.result }}" = "success"

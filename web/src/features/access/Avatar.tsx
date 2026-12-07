@@ -32,14 +32,14 @@ export function Avatar({
   const dimensions = size ?? (large ? "lg" : "md");
   const face = url ? (
     <img
-      className={cn("avatar size-full rounded-full object-cover")}
+      className="block size-full object-cover object-center"
       src={url}
       alt={large || dimensions === "lg" ? `Аватар ${name}` : ""}
       onError={() => setFailed(url)}
     />
   ) : (
     <span
-      className={cn("avatar avatar-placeholder grid size-full place-items-center rounded-full bg-hover font-semibold text-muted")}
+      className="grid size-full place-items-center bg-hover font-semibold text-muted"
       aria-hidden="true"
     >
       {Array.from(name.trim())[0]?.toUpperCase() ?? "?"}
@@ -48,11 +48,13 @@ export function Avatar({
 
   return (
     <span className={cn("relative inline-flex shrink-0", sizes[dimensions])} data-testid={testId ?? "avatar"}>
-      {face}
+      <span className="block size-full min-w-0 overflow-hidden rounded-full" data-testid="avatar-clip">
+        {face}
+      </span>
       {presence ? (
         <span
           className={cn(
-            "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface",
+            "absolute -bottom-0.5 -right-0.5 z-10 size-2.5 rounded-full border-2 border-surface",
             presence === "online" ? "bg-success" : "bg-subtle",
           )}
           aria-label={presence === "online" ? "В сети" : "Не в сети"}

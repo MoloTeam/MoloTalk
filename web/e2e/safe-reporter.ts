@@ -1,20 +1,21 @@
 import type { FullResult, Reporter, TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 import { appendFileSync } from "node:fs";
+import reportIds from "./browser-report-ids.json" with { type: "json" };
 
-const recordedSteps = new Set([
-  "registration", "live-delivery", "reconnect", "logout",
-  "group-setup", "group-role", "group-membership", "group-removal", "group-reconnect",
-  "avatar-setup", "avatar-upload", "avatar-commit-retry", "avatar-reconcile", "avatar-clear",
-  "attachment-accepted", "attachment-restart", "attachment-group",
-]);
+const recordedSteps = new Set(reportIds.steps);
+const recordedScenarios = new Set(reportIds.scenarios);
 
 export default class SafeReporter implements Reporter {
-  constructor(private readonly options: { path: string }) {}
+  private readonly path: string;
+
+  constructor({ path }: { path: string }) {
+    this.path = path;
+  }
 
   printsToStdio() { return true; }
 
   private record(line: string) {
-    appendFileSync(this.options.path, line + "\n", { mode: 0o600 });
+    appendFileSync(this.path, line + "\n", { mode: 0o600 });
   }
 
   onStepEnd(_test: TestCase, _result: TestResult, step: TestStep) {
@@ -23,7 +24,14 @@ export default class SafeReporter implements Reporter {
     }
   }
 
-  onTestEnd(_test: TestCase, result: TestResult) {
+  onTestEnd(test: TestCase, result: TestResult) {
+    const scenario = test.annotations.find(({ type }) => type === "report-scenario")?.description;
+    if (scenario && recordedScenarios.has(scenario)) {
+      const status = {
+        passed: "ok", skipped: "skipped", failed: "failed", timedOut: "failed", interrupted: "failed",
+      }[result.status];
+      this.record(`browser ${scenario} ${status} ${Math.max(0, Math.round(result.duration))}ms`);
+    }
     const latency = result.annotations.find(({ type }) => type === "avatar-visibility-ms")?.description;
     if (latency && /^[0-9]{1,5}$/u.test(latency)) this.record(`browser avatar-visibility ok ${latency}ms`);
   }

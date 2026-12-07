@@ -105,10 +105,12 @@ Gateway открывает внешний маршрут `/ws` через Caddy 
 ```bash
 npm ci
 npm exec --workspace web -- playwright install --with-deps chromium
-npm run test:e2e
+npm run test:e2e                 # desktop 1440×900 + mobile 390×844 с touch
+npm run test:e2e -- regression desktop
+npm run test:e2e -- regression mobile
 ```
 
-Команда поднимает отдельный Compose с Gateway, запускает сценарий в Chromium и удаляет ресурсы своего прогона. Сценарий проверяет вход, доставку текста в две вкладки, восстановление истории после разрыва и общий выход. Отказ запуска, сценария или очистки отмечается в `reports/browser-e2e/*/run.txt`. Этот отчёт загружает отдельный workflow Browser E2E.
+Команда для каждого профиля поднимает отдельный Compose с Gateway и чистой БД, применяет одноразовые SQL-фикстуры, запускает соответствующий Chromium-проект и удаляет только ресурсы своего прогона. Desktop и mobile выполняются последовательно. Ctrl+C прерывает текущий прогон и ждёт его очистки. Общий отчёт матрицы находится в `reports/browser-e2e/matrix-*/status.txt`, отдельные отчёты с идентификаторами сценариев — в `reports/browser-e2e/*/run.txt`. Отказ запуска, сценария или очистки отмечается в отчёте профиля. Workflow Browser E2E запускает обе задачи и публикует отдельные безопасные артефакты. Итоговая проверка «Browser / Compose regression» успешна только при успехе обеих.
 
 Отрицательные проверки запуска, отчёта и очистки выполняются командой `node --test scripts/ci/browser-e2e-tools.test.mjs`.
 

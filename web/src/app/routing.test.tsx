@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "./App";
+import { AppErrorBoundary } from "./ErrorBoundary";
 import { AppProvider } from "./AppProvider";
 import { createApp, type CreateAppOptions } from "./createApp";
 import type { DialogApi, MessageApi } from "../sync/ports";
@@ -52,7 +53,10 @@ function enter(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("routes", () => {
   it("edits a Unicode profile name, preserves a dirty field and blocks duplicate submissions", async () => {
@@ -172,7 +176,7 @@ describe("routes", () => {
     fireEvent.submit(form);
     fireEvent.submit(form);
     await vi.waitFor(() => expect(changePassword).toHaveBeenCalledTimes(2));
-    expect(within(form).getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    expect(within(form).getByRole<HTMLButtonElement>("button", { name: "Сменить пароль" }).disabled).toBe(true);
     const publicData = JSON.stringify([app.store.getState(), storage.read()]);
     expect(publicData).not.toMatch(/Previous1!|Next2!/);
     await act(async () => completion.resolve());
@@ -319,6 +323,61 @@ describe("routes", () => {
     expect(screen.getByRole("heading", { name: "Страница не найдена" })).toBeDefined();
   });
 
+  it("recovers from a render error without exposing the exception or resetting the store", async () => {
+    const app = createApp({ initial: { session: "authenticated" }, socket: { connect: () => () => {} } });
+    app.start = vi.fn();
+    let crash = true;
+    function Fault() {
+      if (crash) throw new Error("PRIVATE-TOKEN");
+      return <p>Восстановлено</p>;
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <AppProvider app={app}>
+        <MemoryRouter initialEntries={["/chats"]}>
+          <AppErrorBoundary><Fault /></AppErrorBoundary>
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    expect(await screen.findByRole("alert", { name: "Ошибка интерфейса" })).toBeDefined();
+    expect(document.body.textContent).not.toContain("PRIVATE-TOKEN");
+    crash = false;
+    fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+    expect(await screen.findByText("Восстановлено")).toBeDefined();
+    expect(app.store.getState().session).toBe("authenticated");
+  });
+
+  it.each([
+    { path: "/chats", target: "/chats", session: "authenticated", label: "К диалогам" },
+    { path: "/profile", target: "/chats", session: "authenticated", label: "К диалогам" },
+    { path: "/login", target: "/login", session: "anonymous", label: "Войти" },
+  ] as const)("recovers an errored $path when navigating to $target", async ({ path, target, session, label }) => {
+    const app = createApp({ initial: { session }, socket: { connect: () => () => {} } });
+    app.start = vi.fn();
+    let crash = true;
+    function Fault() {
+      if (crash) throw new Error("temporary render error");
+      return <p>Восстановлено</p>;
+    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <AppProvider app={app}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppErrorBoundary><Fault /></AppErrorBoundary>
+          <Location />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    const navigate = await screen.findByRole("button", { name: label });
+    crash = false;
+    fireEvent.click(navigate);
+    expect(await screen.findByText("Восстановлено")).toBeDefined();
+    expect(screen.getByLabelText("Current path").textContent).toBe(target);
+    expect(app.store.getState().session).toBe(session);
+  });
+
   it("keeps the mounted list, query and scroll route while opening a chat", async () => {
     const listChats = vi.fn(async () => ({ chats: [{ id: chatId, title: "Bob", kind: "direct" as const }] }));
     renderAt("/chats", {
@@ -373,7 +432,7 @@ describe("auth forms", () => {
     expect(screen.getByLabelText("Current path").textContent).toBe("/chats");
   });
 
-  it("requires all four registration fields and links conflict errors to the right inputs", async () => {
+  it("requires all five registration fields and links conflict errors to the right inputs", async () => {
     const register = vi.fn(async () => testTokens)
       .mockRejectedValueOnce(new AuthError("username_taken"))
       .mockRejectedValueOnce(new AuthError("email_taken"));
@@ -387,6 +446,8 @@ describe("auth forms", () => {
     enter("Отображаемое имя", "Alice");
     expect(submit.disabled).toBe(true);
     enter("E-mail", "alice@example.test");
+    expect(submit.disabled).toBe(true);
+    enter("Повторите пароль", "App#123");
     fireEvent.click(submit);
 
     const error = await screen.findByRole("alert");
@@ -407,6 +468,62 @@ describe("auth forms", () => {
     });
   });
 
+  it("blocks empty or mismatched confirmation without calling Register", async () => {
+    const register = vi.fn(async () => testTokens);
+    renderAt("/login", { api: authApi({ register }) });
+    fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+    enter("Username", "alice");
+    enter("Отображаемое имя", "Alice");
+    enter("E-mail", "alice@example.test");
+    enter("Пароль", "App#123");
+
+    const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Зарегистрироваться" });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(screen.getByRole("form", { name: "Регистрация" }));
+    expect(register).not.toHaveBeenCalled();
+
+    enter("Повторите пароль", "App#124");
+    fireEvent.click(submit);
+    const error = await screen.findByRole("alert");
+    expect(error.textContent).toBe("Пароли не совпадают.");
+    expect(screen.getByLabelText("Повторите пароль").getAttribute("aria-describedby")).toBe(error.id);
+    expect(register).not.toHaveBeenCalled();
+
+    enter("Повторите пароль", "App#123");
+    fireEvent.click(submit);
+    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce());
+  });
+
+  it("shows and hides passwords without submitting and clears them on mode change", async () => {
+    renderAt("/login", { api: authApi() });
+    fireEvent.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+    const password = screen.getByLabelText<HTMLInputElement>("Пароль");
+    const confirmation = screen.getByLabelText<HTMLInputElement>("Повторите пароль");
+    fireEvent.change(password, { target: { value: "App#123" } });
+    fireEvent.change(confirmation, { target: { value: "App#123" } });
+
+    const reveal = screen.getByRole("button", { name: "Показать пароль" });
+    const revealConfirmation = screen.getByRole("button", { name: "Показать подтверждение пароля" });
+    expect(reveal.getAttribute("aria-controls")).toBe(password.id);
+    expect(revealConfirmation.getAttribute("aria-controls")).toBe(confirmation.id);
+    fireEvent.click(reveal);
+    expect(password.type).toBe("text");
+    expect(password.value).toBe("App#123");
+    expect(confirmation.type).toBe("password");
+    await waitFor(() => expect(document.activeElement).toBe(password));
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть пароль" }));
+    expect(password.type).toBe("password");
+    fireEvent.click(revealConfirmation);
+    expect(confirmation.type).toBe("text");
+    expect(password.type).toBe("password");
+    await waitFor(() => expect(document.activeElement).toBe(confirmation));
+    fireEvent.click(screen.getByRole("button", { name: "Скрыть подтверждение пароля" }));
+    expect(confirmation.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Ко входу" }));
+    expect(screen.queryByLabelText("Повторите пароль")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Пароль").value).toBe("");
+  });
+
   it.each([
     ["Aa1!b", /от 6 до 64/],
     ["Aa1!" + "b".repeat(61), /от 6 до 64/],
@@ -420,6 +537,7 @@ describe("auth forms", () => {
     enter("E-mail", "alice@example.test");
     enter("Отображаемое имя", "Alice");
     enter("Пароль", password);
+    enter("Повторите пароль", password);
     fireEvent.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
 
     const error = screen.getByRole("alert");
@@ -458,6 +576,7 @@ describe("auth forms", () => {
     enter("E-mail", "alice@example.test");
     enter("Отображаемое имя", "Alice");
     enter("Пароль", "App#123");
+    enter("Повторите пароль", "App#123");
     enter(field, input);
     fireEvent.click(screen.getByRole("button", { name: "Зарегистрироваться" }));
 

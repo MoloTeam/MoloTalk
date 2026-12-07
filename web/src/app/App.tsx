@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import {
-  Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams,
+  Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams,
 } from "react-router-dom";
 import { ArrowLeft, Users } from "lucide-react";
 
@@ -17,6 +17,7 @@ import { AccountMenu } from "../ui/AccountMenu";
 import { IconButton } from "../ui/primitives";
 import { useAppActions, useAppSelector, useDialogActions, useMessageActions } from "./AppProvider";
 import { ChatPlaceholder, ChatsLayout } from "./ChatsLayout";
+import { AppErrorBoundary } from "./ErrorBoundary";
 import {
   ShellPanelHost, ShellPanelProvider, panelFromState, stateWithoutPanel, useShellPanel, type ShellPanel,
 } from "./ShellPanel";
@@ -86,12 +87,14 @@ function AppLayout() {
         </header>
         <main className={chatting ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "min-h-0 flex-1 overflow-y-auto"}>
           {sessionNotice ? (
-            <div className="shrink-0 border-b border-border bg-surface">
-              <p className="error m-0 px-4 py-3" role="alert">{sessionMessages[sessionNotice]}</p>
+            <div className="shrink-0 border-b border-border bg-surface" data-testid="session-banner">
+              <p className="m-0 px-4 py-3 text-sm text-error" role="alert">{sessionMessages[sessionNotice]}</p>
               {sessionNotice === "session_unavailable" ? (
                 <button type="button" className="mx-4 mb-3 text-sm underline" onClick={() => void actions.loadProfile()}>
                   Повторить
                 </button>
+              ) : sessionNotice === "session_expired" ? (
+                <Link to="/login" className="mx-4 mb-3 inline-block text-sm underline">Войти снова</Link>
               ) : null}
             </div>
           ) : null}
@@ -161,7 +164,7 @@ function ChatScreen() {
               testId="chat-avatar"
             />
             <div className="min-w-0 flex-1">
-              <h2 className="truncate text-base font-semibold" data-testid="chat-title">{selected.title}</h2>
+              <h2 className="truncate text-base font-semibold text-text" data-testid="chat-title">{selected.title}</h2>
               {selected.kind === "group" ? (
                 <p className="truncate text-xs text-muted">
                   {selected.members?.length ?? 0} участников
@@ -197,7 +200,7 @@ function ChatScreen() {
           <p role="status" className="p-6 text-muted">Войдите, чтобы открыть диалог.</p>
         ) : dialogCard.status === "error" ? (
           <div className="p-6">
-            <p role="alert" className="error">Не удалось открыть диалог.</p>
+            <p role="alert" className="text-error">Не удалось открыть диалог.</p>
             <button type="button" className="underline" onClick={() => chatId && void dialogActions.loadDialog(chatId)}>
               Повторить открытие
             </button>
@@ -210,19 +213,21 @@ function ChatScreen() {
 
 export function AppRoutes() {
   return (
-    <Routes>
-      <Route element={<AppLayout />}>
-        <Route path="/login" element={<LoginRoute />} />
-        <Route element={<RequireSession />}>
-          <Route path="/" element={<Navigate to="/chats" replace />} />
-          <Route path="/profile" element={<ProfileScreen />} />
-          <Route path="/chats" element={<ChatsLayout />}>
-            <Route index element={<ChatPlaceholder />} />
-            <Route path=":chatId" element={<ChatScreen />} />
+    <AppErrorBoundary>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/login" element={<LoginRoute />} />
+          <Route element={<RequireSession />}>
+            <Route path="/" element={<Navigate to="/chats" replace />} />
+            <Route path="/profile" element={<ProfileScreen />} />
+            <Route path="/chats" element={<ChatsLayout />}>
+              <Route index element={<ChatPlaceholder />} />
+              <Route path=":chatId" element={<ChatScreen />} />
+            </Route>
           </Route>
+          <Route path="*" element={<NotFoundScreen />} />
         </Route>
-        <Route path="*" element={<NotFoundScreen />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </AppErrorBoundary>
   );
 }
